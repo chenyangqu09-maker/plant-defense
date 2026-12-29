@@ -2653,6 +2653,16 @@ function makeSprite(w, h, drawFn) {
   }
   return {
     w, h,
+    // Bounded UI portraits: align the foot point with the card. Unlike battle
+    // sprites, icons must fit their cell even at fractional device pixel ratios.
+    portrait(ctx, cx, footY, maxScale = 1.3) {
+      const factor = Math.min(33/w, 36/h, maxScale);
+      const dw=Math.round(w*factor), dh=Math.round(h*factor);
+      ctx.save();
+      ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(getVariant({}), Math.round(cx-dw/2), footY-dh, dw, dh);
+      ctx.restore();
+    },
     draw(ctx, x, y, scale = 3, opts = {}) {
       const cv = getVariant(opts);
       blitSpriteDevice(ctx, cv, x, y, scale, false, opts.alpha);
@@ -20364,8 +20374,6 @@ function drawLevelCard(ctx, idx, r, t) {
   ctx.fillRect(dx+9,y+60,46,45);
   ctx.save();
   ctx.translate(dx+32,y+100);
-  const scale = typeof Z4_SPR!=='undefined' && Z4_SPR[level.elite] ? .72 : 1;
-  ctx.scale(scale,scale);
   drawZombiePreview(ctx,level.elite,0,0);
   ctx.restore();
   drawFittedText(ctx,'精英 · '+ZOMBIES[level.elite].name.replace(/僵尸$/,''),dx+61,y+77,w-69,11.8,ink,{minSize:10});
@@ -20841,7 +20849,11 @@ function drawSelectCard(ctx, gi, id, selected, order, hovered, shakeX) {
 
 function drawZombiePreview(ctx, id, iconCx, footY) {
   const boss = id==='bossfrost' ? BOSS_SPR.bossfrost.armor : BOSS_SPR[id];
-  if (boss) { boss.w1.drawAt(ctx,iconCx,footY,.93); return; }
+  if (boss) { boss.w1.portrait(ctx,iconCx,footY); return; }
+  if (typeof Z4_SPR!=='undefined' && Z4_SPR[id]?.w1) {
+    Z4_SPR[id].w1.portrait(ctx,iconCx,footY);
+    return;
+  }
   let set = ZSPR[id];
   let sc = id === 'gargantuar' ? 1.0 : 1.2;
   let rx = id === 'gargantuar' ? 17 : 13;
@@ -20877,7 +20889,7 @@ function drawZombiePreview(ctx, id, iconCx, footY) {
     ctx.fillStyle = '#e0453a'; ctx.fillRect(iconCx - 9, footY - 38, 10, 7);
     ctx.fillStyle = '#fff3d8'; ctx.fillRect(iconCx - 5, footY - 36, 3, 3);
   }
-  set.w1.drawAt(ctx, iconCx + (id === 'flag' || id === 'flagmummy' ? 3 : 0), footY, sc);
+  set.w1.portrait(ctx, iconCx + (id === 'flag' || id === 'flagmummy' ? 3 : 0), footY, 1.45);
 }
 
 /* 图鉴展开面板内的僵尸条目（2 列 × 8 行 = 16 条 / 页） */
