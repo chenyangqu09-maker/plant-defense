@@ -132,7 +132,7 @@ for (const lv of LEVELS) {
 
 /* 高坚果可挡下撑杆跳 / 跳跳僵尸的翻越 */
 POGO_STOP_SET.add('tallnut');
-if (typeof POLEVAULT_STOP_SET !== 'undefined' && POLEVAULT_STOP_SET && POLEVAULT_STOP_SET.add) POLEVAULT_STOP_SET.add('tallnut');
+
 
 /* ============================== 第四批植物像素画（18×22） ============================== */
 function b4P(w, h, fn) { return makeSprite(w, h, fn); }
@@ -581,9 +581,13 @@ function b4Ensure(g) {
   return g.b4;
 }
 
+function b4Active(pl, type) {
+  return !!pl && pl.type===type && !pl.remove && !pl.sheep && !pl.wrappedBy &&
+    !pl.hookedBy && !pl.petrifiedBy && !(pl.frozenT>0) && !(pl.disruptT>0);
+}
 function b4MoonAuraAt(g, row, col) {
   for (const pl of g.plants) {
-    if (pl.remove || pl.type !== 'moonflower') continue;
+    if (!b4Active(pl,'moonflower')) continue;
     if (Math.abs(pl.row - row) <= 1 && Math.abs(pl.col - col) <= 1) return true;
   }
   return false;
@@ -781,7 +785,7 @@ function updateFourthPlant(g, pl, dt, cx) {
         if (Math.abs(z.row - pl.row) !== 1) continue;
         if (z.x < GRID_X - 10 || z.x > GRID_X + GRID_W + 30) continue;
         if (z.def.boss || z.def.big) continue;
-        if (z.def.fly || (z.def.dive) || zombieIsSubmerged(z)) continue;
+        if (zombieIsFlying(z) || zombieIsSubmerged(z) || z.def.siege) continue;
         const d = Math.abs(z.x - cx);
         if (d < bd) { bd = d; best = z; }
       }
@@ -795,7 +799,7 @@ function updateFourthPlant(g, pl, dt, cx) {
       } else pl.pullT = 0.8;
     }
   } else if (t === 'electriccurrant') {
-    const isCurrant = (cc) => cc >= 0 && cc < COLS && g.grid[pl.row][cc] && g.grid[pl.row][cc].type === 'electriccurrant' && !g.grid[pl.row][cc].remove;
+    const isCurrant = (cc) => cc >= 0 && cc < COLS && b4Active(g.grid[pl.row][cc],'electriccurrant');
     const hasLeft = isCurrant(pl.col - 1), hasRight = isCurrant(pl.col + 1);
     if (hasLeft || hasRight) {
       // 同排相邻成网：仅由连续醋栗段最左侧一株结算一次，攻击范围覆盖整段电网与右侧啃咬位
@@ -1116,7 +1120,7 @@ function updateFourthSystems(g, dt) {
       }
     } else if (sh.kind === 'back') {
       sh.x += sh.vx * dt;
-      if (sh.x < GRID_X - 40) dead = true;
+      if (sh.x < GRID_X - 40 || sh.x > VIEW_W + 30) dead = true;
       else for (const z of g.zombies) {
         if (!b4ShotHitTest(g, sh, z, 15, 21)) continue;
         damageZombie(g, z, sh.dmg, { kind: 'pea', cause: 'shot', fromPlant: true });
@@ -1298,7 +1302,7 @@ function drawFourthGroundFX(ctx, g) {
   }
   // 月光花 3×3 光环（照亮暗影植物）
   for (const pl of g.plants) {
-    if (pl.remove || pl.type !== 'moonflower') continue;
+    if (!b4Active(pl,'moonflower')) continue;
     const cx = cellX(pl.col) + 32, cy = rowCenterY(pl.row) + 6;
     ctx.save();
     ctx.globalAlpha = 0.10 + 0.05 * Math.sin((pl.b4AnimT || 0) * 2.2);
@@ -1316,8 +1320,8 @@ function drawFourthFX(ctx, g) {
   if (!b4) return;
   // 电流醋栗：同排相邻两株之间的锯齿电网
   for (const pl of g.plants) {
-    if (pl.remove || pl.type !== 'electriccurrant') continue;
-    const partner = (pl.col < COLS - 1 && g.grid[pl.row][pl.col + 1] && g.grid[pl.row][pl.col + 1].type === 'electriccurrant' && !g.grid[pl.row][pl.col + 1].remove) ? g.grid[pl.row][pl.col + 1] : null;
+    if (!b4Active(pl,'electriccurrant')) continue;
+    const partner = (pl.col < COLS - 1 && b4Active(g.grid[pl.row][pl.col + 1],'electriccurrant')) ? g.grid[pl.row][pl.col + 1] : null;
     if (!partner) continue;
     const x1 = cellX(pl.col) + 32 + 8, x2 = cellX(partner.col) + 32 - 8, y = rowCenterY(pl.row) - 16;
     ctx.save();

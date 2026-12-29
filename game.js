@@ -1053,14 +1053,12 @@ const PREVIEW_ZOMBIE_TABS = [
     'yeti', 'troglobite', 'pogo', 'digger', 'jackbox', 'blockhead', 'balloon']
 ];
 
-/* 隐藏图鉴条目：普通图鉴固定 3 页；遇到过一次「余温卧底」后（state.eggUnlocked）才会多出第 4 页 */
-function previewTabCount() {
-  return PREVIEW_ZOMBIE_TABS.length + (state.eggUnlocked ? 1 : 0);
-}
+// First page follows the current wave table, then the complete catalogue.
+function previewTabCount() { return 1 + PREVIEW_ZOMBIE_TABS.length + (state.eggUnlocked ? 1 : 0); }
 function previewTabIds(page) {
-  if (page < PREVIEW_ZOMBIE_TABS.length) return PREVIEW_ZOMBIE_TABS[page] || [];
-  if (page === PREVIEW_ZOMBIE_TABS.length && state.eggUnlocked) return [EGG_CONFIG.type];
-  return [];
+  if (!page) return LEVELS[state.levelIndex].roster;
+  if (page <= PREVIEW_ZOMBIE_TABS.length) return PREVIEW_ZOMBIE_TABS[page-1];
+  return state.eggUnlocked ? [EGG_CONFIG.type] : [];
 }
 function previewDef(id) {
   return id === EGG_CONFIG.type ? EGG_CODEX_DEF : ZOMBIES[id];
@@ -9250,7 +9248,14 @@ function drawZombieTypeBadge(ctx, z, cx, cy, kind) {
 }
 
 function drawZombieHealthBar(ctx, g, z, feetY) {
-  const totalMax = z.def.hp + (z.def.armor || 0);
+  const totalMax = (z.maxHp || z.def.hp) + (z.maxArmor ?? z.def.armor ?? 0);
+  if (g.campaign === 2 && z.type === g.levelDef.elite && !z.dying && !z.charmed) {
+    const x = Math.round(z.x), y = Math.round(feetY - zombieSpriteH(z) - 16);
+    // Gold chevrons distinguish the signature enemy without obscuring its health.
+    ctx.fillStyle = '#462b14'; ctx.fillRect(x-10,y-6,20,10);
+    ctx.fillStyle = '#ffcd55';
+    for(let i=-2;i<=2;i++) ctx.fillRect(x+i*3-1,y-1-Math.abs(i)*2,3,4);
+  }
   const totalNow = z.hp + z.armor;
   if (!(totalNow < totalMax && totalNow > 0)) return;
   const h = zombieSpriteH(z);
@@ -10535,6 +10540,8 @@ function serializeGame(g) {
   const tiles = (g.tiles || []).map((t) => ({ row: t.row, col: t.col }));
   return {
     version: CHECKPOINT_VERSION,
+    campaign: g.campaign,
+    b4: g.b4 ? {shots:g.b4.shots.map(s=>({...s,hit:s.hit && s.hit.slice()})), ice:g.b4.ice.map(cell=>({...cell}))} : null,
     levelIndex: g.levelIndex,
     levelId: g.levelDef ? g.levelDef.id : '',
     difficulty: g.difficulty || currentBattleDifficulty,
@@ -10622,9 +10629,10 @@ function addPlantFromSaved(g, p, row, col, usedUids) {
     seedling: !!p.seedling, growT: Math.max(0, numOr(p.growT, 0)),
     hookedBy: 0, pullX: 0
   };
+  initPlantRuntime(pl, def);
   // 恢复各类型专属计时与状态
   applySavedPrimitives(pl, p, ['def', 'type', 'row', 'col', 'hp', 'maxHp', 'remove', 'uid', 'sheep', 'sheepBy', 'wrappedBy', 'phase', 'pop', 'hurtT', 'hurtFlash', 'recoil', 'burnT']);
-  initPlantRuntime(pl, def);
+  // Extension defaults must not overwrite saved fuses, burst or production timers.
   // 红针花：按存档所在列恢复形态与对应生命上限
   if (def.id === 'redstinger') {
     const form = col >= 6 ? 2 : col <= 2 ? 0 : 1;
@@ -10694,6 +10702,22 @@ function deserializeGame(data) {
   }
   const finalSkillIds = savedSkillIds.length ? savedSkillIds : (sanitizeSkillList(state.selectedSkills, maxSkillSlots) || defaultSkillSelection(maxSkillSlots));
   const g = createGame(cardIds, li, finalSkillIds);
+  // Preserve the exact wave, cursor and difficulty of pre-campaign runs.
+  if (data.campaign !== 2 && level.legacyWaves) {
+    g.campaign = 1;
+    g.waves = buildDifficultyWaves(level.legacyWaves, savedDiff);
+  }
+  if (data.b4) {
+    const kinds = new Set(['spore','firepea','back','goo','dand','shadowpea','star','seed']);
+    const shots = Array.isArray(data.b4.shots) ? data.b4.shots : [];
+    const ice = Array.isArray(data.b4.ice) ? data.b4.ice : [];
+    g.b4 = {
+      shots: shots.filter(s => s && kinds.has(s.kind) && [s.x,s.y,s.vx,s.dmg].every(Number.isFinite))
+        .map(s => ({...s,hit:Array.isArray(s.hit)?s.hit.slice():[]})),
+      ice: ice.filter(c => c && Number.isInteger(c.row) && Number.isInteger(c.col) &&
+        c.row>=0 && c.row<ROWS && c.col>=0 && c.col<COLS).map(c=>({...c}))
+    };
+  }
   g.cards = cardIds.map((id) => ({ id, def: PLANTS[id], cd: cdMap[id] || 0, shake: 0 }));
   g.skills = finalSkillIds.map((id) => ({
     id, def: SKILLS[id],
@@ -11286,8 +11310,9 @@ function clearCheckpoint() {
   try { localStorage.removeItem(CHECKPOINT_SAVE_KEY); } catch (err) { /* 忽略 */ }
 }
 
+function initialState() {
 const loadedProgress = loadProgress();
-const state = {
+return {
   screen: 'menu',            // menu | howto | select | playing | won | lost
   levelIndex: loadedProgress.lastLevel,   // 当前选卡 / 战斗使用的关卡（0 = 第一关，1 = 第二关）
   unlockedLevels: loadedProgress.unlocked,
@@ -11316,7 +11341,10 @@ const state = {
   menuT: 0,
   cursor: ''
 };
-{
+}
+const state = initialState();
+function restoreCampaignProgress() {
+  Object.assign(state, initialState());
   const cp = loadCheckpoint();
   // 只恢复已解锁关卡的检查点；若进度已被清空则丢弃旧检查点
   if (cp && cp.levelIndex < state.unlockedLevels) state.checkpoint = cp;
@@ -11326,14 +11354,14 @@ const state = {
 /* 各界面按钮矩形（渲染与点击共用，避免错位） */
 const UI = {
   // 八关布局：4 列 × 2 行，紧凑 106×150，间距 8 / 8，整体居中
-  menuLevel1: { x: 176, y: 162, w: 106, h: 150 },
-  menuLevel2: { x: 290, y: 162, w: 106, h: 150 },
-  menuLevel3: { x: 404, y: 162, w: 106, h: 150 },
-  menuLevel4: { x: 518, y: 162, w: 106, h: 150 },
-  menuLevel5: { x: 176, y: 320, w: 106, h: 150 },
-  menuLevel6: { x: 290, y: 320, w: 106, h: 150 },
-  menuLevel7: { x: 404, y: 320, w: 106, h: 150 },
-  menuLevel8: { x: 518, y: 320, w: 106, h: 150 },
+  menuLevel1: { x: 40, y: 162, w: 174, h: 150 },
+  menuLevel2: { x: 222, y: 162, w: 174, h: 150 },
+  menuLevel3: { x: 404, y: 162, w: 174, h: 150 },
+  menuLevel4: { x: 586, y: 162, w: 174, h: 150 },
+  menuLevel5: { x: 40, y: 320, w: 174, h: 150 },
+  menuLevel6: { x: 222, y: 320, w: 174, h: 150 },
+  menuLevel7: { x: 404, y: 320, w: 174, h: 150 },
+  menuLevel8: { x: 586, y: 320, w: 174, h: 150 },
   menuHowto: { x: 300, y: 380, w: 200, h: 42 },
   menuMusic: { x: 668, y: 16, w: 116, h: 32 },
   resume: { x: 275, y: 438, w: 250, h: 50 },
@@ -11604,6 +11632,7 @@ function createGame(selected, levelIndex, skillIds) {
     levelIndex: li,
     levelDef: level,
     difficulty: battleDiffKey,
+    campaign: 2,
     waves: buildDifficultyWaves(level.waves, battleDiffKey),
     cards: selected.map((id) => ({ id, def: PLANTS[id], cd: 0, shake: 0 })),
     // 战术技能栏：独立于植物卡槽与草坪种植格，每局重置冷却与次数
@@ -12791,7 +12820,7 @@ const SECOND_BATCH_SET = new Set(PLANT_ORDER.slice(20, 40));
 const THIRD_BATCH_SET = new Set(PLANT_ORDER.slice(40, 60));
 const POGO_STOP_SET = new Set(['wallnut', 'primalwallnut', 'endurian']);   // 能挡下跳跳僵尸的高坚果类
 const RAINBOW_EXEMPT = new Set(['explosion', 'fire', 'lava', 'firepea', 'pepper', 'thorns', 'mower', 'crush', 'chomp', 'zombie', 'skill']);
-const EMP_TARGET_SET = new Set(['mecha', 'arcade', 'impcannon', 'shield', 'bobsled', 'piximp', 'bossmech']);
+const EMP_TARGET_SET = new Set(['mecha', 'arcade', 'impcannon', 'shield', 'bobsled', 'piximp', 'bossmech', 'robocone', 'discotron', 'zomboni', 'bosszomboss']);
 const METAL_ARMOR_SET = new Set(['bucket', 'knight', 'mecha', 'bossmech']);
 const NO_REVIVE_SET = new Set(['cherrybomb', 'potatomine', 'squash', 'jalapeno', 'lavaguava', 'blover', 'hypnoshroom',
   'iceberglettuce', 'gravebuster', 'goldbloom', 'grapeshot', 'thymewarp', 'empeach']);
@@ -13035,7 +13064,7 @@ function shrinkZombiesAround(g, cx, cy, radius, pl) {
 function blowAwayFlying(g, pl) {
   let n = 0;
   for (const z of g.zombies) {
-    if (z.dying || !z.def.fly || !z.flying) continue;
+    if (z.dying || z.charmed || !z.def.fly || !z.flying) continue;
     n++;
     addFloater(g, z.x, rowCenterY(z.row) - 56, '吹飞!', '#d7f08a', 0.9, 14);
     spawnBurst(g, z.x, rowCenterY(z.row) - 24, 16, ['#c0ec5e', '#8bd34d', '#e8fbff', '#ffffff', '#63d8e8'], {
@@ -13223,7 +13252,7 @@ function updateSecondPlant(g, pl, dt, cx) {
   } else if (type === 'blover') {
     pl.armT += dt;
     if (pl.armT >= def.armTime) {
-      const hasFly = g.zombies.some((z) => !z.dying && z.def.fly && z.flying);
+      const hasFly = g.zombies.some((z) => !z.dying && !z.charmed && z.def.fly && z.flying);
       if (hasFly) blowAwayFlying(g, pl);
     }
   } else if (type === 'hurricanekale') {
@@ -13934,8 +13963,8 @@ function triggerEmp(g, pl) {
     if (z.dying) continue;
     const dx = z.x - cx, dy = (z.row - pl.row) * CELL_H;
     if (Math.hypot(dx, dy) > def.radius) continue;
-    if (!EMP_TARGET_SET.has(z.type)) continue;
-    z.stunTimer = Math.max(z.stunTimer || 0, def.stun);
+    if (z.charmed || !EMP_TARGET_SET.has(z.type)) continue;
+    z.stunTimer = Math.max(z.stunTimer || 0, z.type==='bosszomboss' ? 0.5 : def.stun);
     z.empFxT = 0.9;
     spawnBurst(g, z.x, rowCenterY(z.row) - 26, 14, ['#5ce8ff', '#bdf5fc', '#ffffff', '#ffe36a', '#ff8c1e'], {
       radial: true, spread: 140, up: 100, gravity: 260, sizeMin: 3, sizeMax: 6, lifeMin: 0.28, lifeMax: 0.55, cross: true
@@ -16501,7 +16530,11 @@ function updateZombies(g, dt) {
       }
       if (!z.vaulted) {
         const tpV = zombieTargetPlant(g, z);
-        if (tpV) {
+        if (tpV && tpV.type === 'tallnut') {
+          z.vaulted = true;
+          z.vaultLift = 0;
+          addFloater(g,z.x,rowCenterY(z.row)-60,'拦截!', '#ffe9a8',.75,13);
+        } else if (tpV) {
           z.vaulting = true; z.vaultT = 0; z.vaultFromX = z.x;
           z.vaultToX = Math.max(GRID_X - 22, cellX(tpV.col) - 22);
           z.eating = false; z.eatTarget = null;
@@ -17665,7 +17698,7 @@ function updateMowers(g, dt) {
   for (const m of g.mowers) {
     if (m.state === 'ready') {
       for (const z of g.zombies) {
-        if (z.dying || z.row !== m.row) continue;
+        if (z.dying || z.charmed || z.row !== m.row) continue;
         if (z.x - 18 <= MOWER_TRIGGER_X) {
           m.state = 'active';
           SFX.mower();
@@ -17694,7 +17727,7 @@ function updateMowers(g, dt) {
         });
       }
       for (const z of g.zombies) {
-        if (z.dying || z.row !== m.row) continue;
+        if (z.dying || z.charmed || z.row !== m.row) continue;
         if (z.x <= m.x + 38) {
           killZombie(g, z, { cause: 'mower', spin: z.x > m.x ? 1 : -1, dieT: 0.46, silent: true });
           m.hits++;
@@ -18210,7 +18243,7 @@ function updateGame(g, dt) {
 
   // 失败判定：割草机已消耗的某一波行被僵尸突破到房屋
   for (const z of g.zombies) {
-    if (z.dying) continue;
+    if (z.dying || z.charmed) continue;
     const m = g.mowers[z.row];
     if (z.x < HOUSE_LINE && m.state === 'used') {
       addShake(g, 0.7);
@@ -18225,7 +18258,7 @@ function updateGame(g, dt) {
 
   // 胜利判定：最终波已全部生成完毕，且场上所有僵尸都被消灭
   const lastIdx = g.waves.length - 1;
-  if (g.waveIndex === lastIdx && g.waveSpawnDone && g.zombies.length === 0) {
+  if (g.waveIndex === lastIdx && g.waveSpawnDone && g.zombies.every(z=>z.charmed)) {
     g.winHold += dt;
     if (g.winHold >= 0.5) {
       finishGame(g, true);
@@ -18725,7 +18758,7 @@ function drawHUD(ctx, g) {
     rightLabel = '首波僵尸 ' + Math.ceil(Math.max(0, g.waveGap)) + 's';
   } else {
     const w = waves[g.waveIndex];
-    waveLabel = tag + '第 ' + (g.waveIndex + 1) + ' / ' + waves.length + ' 波' + (w.final ? ' · 最终波' : w.big ? ' · 大波' : '');
+    waveLabel = tag + '第 ' + (g.waveIndex + 1) + ' / ' + waves.length + ' 波' + (w.final ? ' · 最终波' : w.eliteWave ? ' · 精英波' : w.big ? ' · 大波' : '');
     if (cnt != null) rightLabel = '下一波 ' + Math.ceil(cnt) + 's';
     else rightLabel = '剩余僵尸 ' + alive;
   }
@@ -20323,25 +20356,21 @@ function drawLevelCard(ctx, idx, r, t) {
     ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(sx + 2, y + 11, 46, 3);
     drawText(ctx, '已通关', sx + 25, y + 24, 11, '#fff7d6', { align: 'center' });
   }
-  // 关卡名、副标题
-  drawText(ctx, level.name, dx + 7, y + 50, narrow ? 13.5 : 15, unlocked ? '#2c1e10' : '#d5cab6', { stroke: unlocked ? '#fff3d8' : null, strokeWidth: 2 });
-  drawText(ctx, level.subtitle, dx + 7, y + (narrow ? 65 : 67), narrow ? 9 : 9.5, unlocked ? theme.sub : '#bfa77e');
-  // 右下角半透明代表角色水印（裁剪在卡片内部，位于描述文字之下）
-  if (w < 175) {
-    const fallback = idx === 0 ? PLANT_SPR.peashooter : idx === 1 ? ZSPR.bucket.w1 : idx === 2 ? Z2_SPR.parasol.w1
-      : idx === 3 ? Z2_SPR.mecha[0].w1 : idx === 4 ? ZSPR.gargantuar.w1 : idx === 5 ? Z2_SPR.knight[1].w1
-      : idx === 6 ? Z3_SPR.yeti.w1 : (Z4_SPR.bossrex ? Z4_SPR.bossrex.w1 : Z4_SPR.zombiebull.w1);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(dx + 5, y + 30, w - 10, h - 36);
-    ctx.clip();
-    ctx.globalAlpha = unlocked ? 0.17 : 0.10;
-    fallback.drawAt(ctx, dx + w - (narrow ? 21 : 28), y + 138, narrow ? 1.75 : (idx === 4 ? 2.0 : idx === 3 ? 1.7 : 2.1));
-    ctx.restore();
-  }
-  // 描述
-  const descTxt = unlocked ? level.desc : (level.unlockHint + '\n完成上一关后开放');
-  drawWrapped(ctx, descTxt, dx + 7, y + (narrow ? 79 : 82), w - (narrow ? 14 : 16), narrow ? 9.5 : 10, narrow ? 11.6 : 12.2, unlocked ? '#5a4632' : '#a99e8a', {});
+  const ink = unlocked?'#302114':'#f1e6d0';
+  const accent = unlocked?theme.sub:'#dbcaad';
+  drawText(ctx,level.name,dx+10,y+51,16,ink);
+  drawText(ctx,level.waves.length+' 波',dx+w-10,y+50,11,accent,{align:'right'});
+  ctx.fillStyle=unlocked?theme.bg:'#29241f';
+  ctx.fillRect(dx+9,y+60,46,45);
+  ctx.save();
+  ctx.translate(dx+32,y+100);
+  const scale = typeof Z4_SPR!=='undefined' && Z4_SPR[level.elite] ? .72 : 1;
+  ctx.scale(scale,scale);
+  drawZombiePreview(ctx,level.elite,0,0);
+  ctx.restore();
+  drawFittedText(ctx,'精英 · '+ZOMBIES[level.elite].name.replace(/僵尸$/,''),dx+61,y+77,w-69,11.8,ink,{minSize:10});
+  drawText(ctx,level.themeLabel,dx+61,y+96,11,accent);
+  drawFittedText(ctx,'首领 · '+ZOMBIES[level.boss].name,dx+10,y+121,w-20,11,ink,{minSize:9});
   // 难度指示
   drawText(ctx, '难度', dx + 7, y + 141, narrow ? 9.5 : 10.5, unlocked ? '#6b5238' : '#8f8370');
   for (let i = 0; i < 3; i++) drawPip(ctx, dx + (narrow ? 32 : 37) + i * (narrow ? 8.6 : 10), y + 137, i < level.difficulty, !unlocked);
@@ -20448,7 +20477,7 @@ function renderMenu(ctx) {
 
   // 底部提示与概要
   drawText(ctx, menuHintText(), 400, 562, 14, menuHintColor(), { align: 'center', stroke: '#1a100a', strokeWidth: 4 });
-  drawText(ctx, '四批 80 种植物 · 73 种僵尸（含 8 位首领） · 八关 10 / 15 / 16 / 20 / 24 / 25 / 25 / 25 波 · 原创像素美术与合成音效', 400, 585, 12, '#b9c99b', {
+  drawText(ctx, '八大区域  ·  80 种植物  ·  73 种敌人  ·  8 名区域精英  ·  9 位首领', 400, 585, 12, '#b9c99b', {
     align: 'center', stroke: '#14200f', strokeWidth: 3
   });
 }
@@ -20546,7 +20575,7 @@ function renderLevels(ctx) {
   });
   drawTitleLeaves(ctx, 100, 96);
   drawText(ctx, '选择关卡', 400, 112, 46, '#ffe36a', { align: 'center', stroke: '#2a1a0c', strokeWidth: 9 });
-  drawText(ctx, '八关连战 10 / 15 / 16 / 20 / 24 / 25 / 25 / 25 波 · 每关上限 25 波 · 通关上一关解锁下一关', 400, 146, 14.5, '#e9dcb6', {
+  drawText(ctx, '每关都有独特的精英与首领  ·  精英头顶有金色标记  ·  通关后解锁下一区域', 400, 146, 14.5, '#e9dcb6', {
     align: 'center', stroke: '#14200f', strokeWidth: 4
   });
   for (let i = 0; i < LEVELS.length && i < 8; i++) drawLevelCard(ctx, i, UI['menuLevel' + (i + 1)], t);
@@ -20710,12 +20739,12 @@ function renderHowto(ctx) {
   ];
   const right = [
     ['h', '关卡目标'],
-    ['t', '八关 10/15/16/20/24/25/25/25 波（每关 ≤25 波）；清光僵尸胜利，割草机全破失败。'],
+    ['t', '八关 10/15/16/20/24/25/25/25 波（每关 ≤25 波）；清光敌军获胜，任一行失去割草机后被突破即失败。'],
     ['h', '植物、僵尸与彩蛋'],
     ['t', '选卡按五大功能分类选 8 种；僵尸图鉴 4 页（含隐藏页）；点卡牌 / 激光 / 香蕉炮发动技能，能量花产叶，点叶再点植物强化。'],
     ['t', '抛投越墓碑与挡板、火炬点燃、红针花变攻防、瓷砖萝卜铺能量地板；第三批撑杆 / 读报 / 阳伞 / 机甲 / 街机等。'],
     ['t', '第四批植物：高坚果挡翻越、火焰豌豆溅射、双向防绕后、芦荟治疗、全息再生、甜薯拉怪、醋栗电网、爆炸坚果自爆、阳光番茄闪晕、杨桃五向、蟾蜍产阳光。'],
-    ['t', '第四批僵尸：鸡贼放鸡、钢琴换行、僵尸牛冲撞、挖掘工铲植物、小鬼龙免火；迪斯科召唤、冰车冰道、推石碎岩；终波僵王博士与暴龙化石王。'],
+    ['t', '选卡时点开「本关敌情」查看精英、首领与增援。金色标记代表区域精英。冰原第 20 波还有冰霜雪怪王。'],
     ['h', '难度差异（选卡界面顶部切换）'],
     ['t', '简单（约 0.75×）：生命 0.92 / 速度 0.98 / 伤害 0.92 / 数量 0.96 / 间隔 1.04·1.02，轻松上手但机制全保留。'],
     ['t', '普通（1.0×）：全部倍率 1.00，标准体验。噩梦（约 1.5×）：生命 1.20 / 速度 1.05 / 伤害 1.15 / 数量 1.12 / 间隔 0.94。'],
@@ -20811,6 +20840,8 @@ function drawSelectCard(ctx, gi, id, selected, order, hovered, shakeX) {
 }
 
 function drawZombiePreview(ctx, id, iconCx, footY) {
+  const boss = id==='bossfrost' ? BOSS_SPR.bossfrost.armor : BOSS_SPR[id];
+  if (boss) { boss.w1.drawAt(ctx,iconCx,footY,.93); return; }
   let set = ZSPR[id];
   let sc = id === 'gargantuar' ? 1.0 : 1.2;
   let rx = id === 'gargantuar' ? 17 : 13;
@@ -21158,8 +21189,8 @@ function renderSelect(ctx, dt) {
 
   // 标题区
   ctx.fillStyle = THEME.amber; ctx.fillRect(22, 12, 4, 22);
-  drawText(ctx, level.short + ' · 选择你的植物', 34, 29, 19, '#fff6dc', {});
-  drawFittedText(ctx, level.name + ' · ' + level.selectSub, 34, 47, 204, 10.5, '#a9c2b0', { minSize: 8.2, weight: 'normal' });
+  drawText(ctx, level.short + ' · '+level.name, 34, 29, 18, '#fff6dc', {});
+  drawFittedText(ctx, level.selectSub, 34, 47, 192, 10.5, '#a9c2b0', { minSize: 8.2, weight: 'normal' });
 
   // 顶部难度选择区（简单 / 普通 / 噩梦三张卡片），仅战斗开始前可选
   drawDifficultyCards(ctx, state.menuT);
@@ -21190,7 +21221,7 @@ function renderSelect(ctx, dt) {
     const cr = selectCodexToggleRect();
     const hov = hoverOn(cr);
     softPanel(ctx, cr.x, cr.y, cr.w, cr.h, 7, hov ? 'rgba(242,177,52,0.22)' : 'rgba(255,255,255,0.07)', 'rgba(242,177,52,0.5)', 1.2);
-    drawText(ctx, '僵尸图鉴 · 展开 ▸', cr.x + cr.w / 2, cr.y + cr.h / 2 + 0.5, 12, '#ffdc94', { align: 'center', baseline: 'middle' });
+    drawText(ctx, '本关敌情 · '+ZOMBIES[level.elite].name.replace(/僵尸$/,'')+' ▸', cr.x + cr.w / 2, cr.y + cr.h / 2 + 0.5, 12, '#ffdc94', { align: 'center', baseline: 'middle' });
   }
 
   // 当前分类全部植物：4 列纵向滚动列表，视口（y=100~534）内一次显示 3 行 12 张
@@ -21234,11 +21265,12 @@ function renderSelect(ctx, dt) {
     softPanel(ctx, P.x, P.y, P.w, P.h, 10, 'rgba(19, 40, 31, 0.97)', 'rgba(242, 177, 52, 0.42)', 1.5);
     const tr = selectCodexToggleRect();
     if (hoverOn(tr)) softPanel(ctx, P.x + 4, P.y + 4, P.w - 8, 28, 7, 'rgba(255,255,255,0.06)', null, 0);
-    drawText(ctx, '僵尸图鉴', P.x + 14, P.y + 23, 14.5, THEME.amberL, {});
+    drawText(ctx, zpage===0?'本关敌情':'僵尸图鉴', P.x + 14, P.y + 23, 14.5, THEME.amberL, {});
     drawText(ctx, '第 ' + (zpage + 1) + ' / ' + tabCount + ' 页', P.x + 90, P.y + 23, 10.5, '#9fb9aa', {});
     drawText(ctx, '收起 ▾', P.x + P.w - 14, P.y + 23, 11.5, '#ffdc94', { align: 'right' });
     ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(P.x + 12, P.y + 36, P.w - 24, 1);
-    drawText(ctx, zpage >= PREVIEW_ZOMBIE_TABS.length ? '隐藏彩蛋 · 每关最多出现一次，遇到后解锁' : level.previewNote, P.x + 14, P.y + 53, 10, zpage >= PREVIEW_ZOMBIE_TABS.length ? '#ffe2a0' : '#b8cbbc', {});
+    const note = zpage===0 ? level.previewNote : zpage>PREVIEW_ZOMBIE_TABS.length ? '隐藏彩蛋 · 遇到后解锁' : '全图鉴 · 第 '+zpage+' 组（含其他关卡）';
+    drawFittedText(ctx,note,P.x+14,P.y+53,P.w-28,10.5,'#ffe2a0',{minSize:8.5});
     ids = previewTabIds(zpage);
     for (let i = 0; i < ids.length; i++) {
       const zid = ids[i];
@@ -21248,7 +21280,8 @@ function renderSelect(ctx, dt) {
       if (hoverOn(r)) softPanel(ctx, r.x, r.y + 1, r.w, r.h - 2, 6, 'rgba(242, 177, 52, 0.14)', 'rgba(242, 177, 52, 0.35)', 1);
       if (zid === EGG_CONFIG.type) drawWarmSpyPreview(ctx, r.x + 20, r.y + 38);
       else drawZombiePreview(ctx, zid, r.x + 20, r.y + 38);
-      drawFittedText(ctx, def.name, r.x + 38, r.y + 18, r.w - 40, 11.5, '#f6efdc', { minSize: 9 });
+      const rank = zpage===0 ? (zid===level.elite?'精英 ':zid===level.boss?'首领 ':def.boss?'强敌 ':'') : '';
+      drawFittedText(ctx, rank+def.name, r.x + 38, r.y + 18, r.w - 40, 11.5, rank?'#ffd578':'#f6efdc', { minSize: 8 });
       drawFittedText(ctx, def.zshort || def.desc, r.x + 38, r.y + 32, r.w - 40, 9.5, zid === EGG_CONFIG.type ? '#bfe8a8' : '#9fb9aa', { minSize: 8, weight: 'normal' });
     }
     drawButton(ctx, UI.selectPrev, '◂ 上一页', { tone: 'dark', size: 12, disabled: zpage <= 0, hover: hoverOn(UI.selectPrev) });
@@ -21341,7 +21374,7 @@ function renderSelect(ctx, dt) {
     hint = '至少选择 1 种攻击植物（攻击 / 范围爆发）+ 1 种阳光植物（辅助：向日葵 / 原始向日葵 / 阳光菇）'; hintColor = '#ffb1a1';
   } else {
     const role = PLANT_ROLES[tab];
-    hint = '当前分类【' + role.title + '】' + role.desc;
+    hint = '本关建议 · ' + level.tip;
     hintColor = '#d7f08a';
   }
   if (dragging) { hint = '上下拖动浏览植物，松手后轻点卡片即可选择'; hintColor = '#ffe4a8'; }
@@ -21510,6 +21543,7 @@ function enterLevel(idx) {
     return;
   }
   state.levelIndex = idx;
+  state.previewPage = 0;
   if (state.newUnlockLevel === idx) state.newUnlockLevel = -1;
   resetSelectScroll();
   saveProgress();
