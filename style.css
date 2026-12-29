@@ -1,0 +1,193 @@
+/* 植物防线 · 页面样式：只负责居中、等比缩放与像素化显示，游戏画面全部由 Canvas 绘制 */
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+body {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background-color: #0b1510;
+  background-image:
+    radial-gradient(circle at 50% 38%, rgba(64, 124, 92, 0.24), rgba(8, 16, 12, 0) 62%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 2px, rgba(0, 0, 0, 0) 2px 4px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, rgba(0, 0, 0, 0) 2px 4px);
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "SimHei", sans-serif;
+  color: #f4e9c8;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#stage {
+  position: relative;
+  width: 800px;
+  height: 600px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #142019;
+  /* 现代极简细边框：森林绿深色内圈 + 一圈细琥珀金描边（替代原来的厚重棕色木框） */
+  box-shadow:
+    0 0 0 2px #0c1a14,
+    0 0 0 3.5px rgba(242, 177, 52, 0.55),
+    0 20px 48px rgba(0, 0, 0, 0.62);
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #6fb248;
+  outline: none;
+  touch-action: none;
+  cursor: default;
+  -webkit-touch-callout: none;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+/* 竖屏触屏设备的横屏提示：默认隐藏，仅在“竖屏 + 触摸操作”时出现在游戏画面下方，不遮挡画面 */
+#rotateTip {
+  display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotateTip {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: min(88vw, 440px);
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: 2px solid rgba(242, 177, 52, 0.55);
+    background: rgba(20, 40, 31, 0.95);
+    box-shadow: 0 0 0 2px #0c1a14, 0 8px 20px rgba(0, 0, 0, 0.45);
+    text-align: left;
+  }
+
+  .rotate-phone {
+    position: relative;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 44px;
+    margin: 0 8px;
+    border: 3px solid #ffd75e;
+    border-radius: 6px;
+    background: #2f4a22;
+    box-shadow: 0 0 0 2px #24160c;
+    animation: rotateHint 2.6s ease-in-out infinite;
+  }
+
+  .rotate-phone::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    width: 8px;
+    height: 3px;
+    margin-left: -4px;
+    border-radius: 2px;
+    background: #ffd75e;
+  }
+
+  .rotate-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .rotate-title {
+    font-size: 16px;
+    font-weight: bold;
+    color: #ffe28a;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+    letter-spacing: 0.5px;
+  }
+
+  .rotate-desc {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #d8e6c2;
+  }
+}
+
+@keyframes rotateHint {
+  0%, 18% { transform: rotate(0deg); }
+  52%, 84% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone {
+    animation: none;
+    transform: rotate(90deg);
+  }
+}
+
+/* 触屏设备：去掉厚重外框，把空间尽量留给游戏画面 */
+@media (pointer: coarse) {
+  #stage {
+    border-radius: 4px;
+    box-shadow: 0 0 0 3px #2b1c10;
+  }
+}
+
+/* 全屏按钮：默认隐藏，仅触屏设备显示（桌面浏览器按 F11 即可）；点击进入 / 退出全屏 */
+#fsBtn {
+  display: none;
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  z-index: 30;
+  padding: 6px 12px;
+  border: 2px solid rgba(242, 177, 52, 0.6);
+  border-radius: 8px;
+  background: rgba(20, 40, 31, 0.92);
+  color: #ffe28a;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 1.2;
+  letter-spacing: 1px;
+  box-shadow: 0 0 0 2px #0c1a14, 0 4px 10px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#fsBtn:active {
+  transform: translateY(1px);
+  background: rgba(44, 60, 30, 0.95);
+}
+
+@media (pointer: coarse) {
+  #fsBtn { display: block; }
+}
