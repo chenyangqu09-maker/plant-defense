@@ -5,10 +5,10 @@ const put=(g,id,r=2,c=2)=>placePlant(g,{def:PLANTS[id]},r,c);
 const enemy=(g,id,r=2,x=550)=>{let z=spawnZombie(g,id,r);z.x=x;return z}
 const snapshot=g=>JSON.parse(JSON.stringify(serializeGame(g)))
 const resumegame=g=>deserializeGame(snapshot(g))
-state.unlockedLevels=8
+state.unlockedLevels=LEVELS.length
 frame(100)
 state.screen='levels';frame(130)
-for(let l=0;l<8;l++){
+for(let l=0;l<LEVELS.length;l++){
  enterLevel(l);frame(170);state.codexOpen=true;state.eggUnlocked=true
  for(let i=0;i<previewTabCount();i++){state.previewPage=i;must(previewTabIds(i).length<=16,'too many');frame(200+i*10)}
  state.codexOpen=false
@@ -21,7 +21,7 @@ for(let d of ['normal','easy','nightmare']){
  for(let [li,l] of LEVELS.entries()){
  const g=game(li);let bosses=0
  must(g.waves.length===l.legacyWaves.length,'count')
- must(new Set(LEVELS.map(l=>l.elite)).size===8,'elite')
+ must(new Set(LEVELS.map(l=>l.elite)).size===9,'elite')
  for(let id of l.roster){must(ZOMBIES[id],id);seen.add(id)}
  for(let [i,w] of g.waves.entries()){
  must(w.spawns.length>0 && (!!w.final)===(i===g.waves.length-1),'final')

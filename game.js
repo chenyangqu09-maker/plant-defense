@@ -2585,6 +2585,8 @@ class Pix {
     }
   }
   line(x1, y1, x2, y2, c) {
+    // Bresenham needs integral endpoints. Fractional eyes used to run to the sprite edge.
+    x1=Math.round(x1);y1=Math.round(y1);x2=Math.round(x2);y2=Math.round(y2);
     let dx = Math.abs(x2 - x1), sx = x1 < x2 ? 1 : -1;
     let dy = -Math.abs(y2 - y1), sy = y1 < y2 ? 1 : -1;
     let err = dx + dy;
@@ -10397,16 +10399,14 @@ function loadRecordMap(rawMap) {
   return out;
 }
 
-/* 校验并去重选卡：必须包含向日葵与至少一种攻击植物 */
+/* 仅校验卡片身份与上限，不强制特定职业。 */
 function sanitizeDeck(list) {
   if (!Array.isArray(list)) return null;
   const out = [];
   for (const id of list) {
     if (typeof id === 'string' && PLANTS[id] && !out.includes(id) && out.length < MAX_CARDS) out.push(id);
   }
-  if (!out.some((id) => id === 'sunflower' || id === 'primalsunflower' || id === 'sunshroom' || (PLANTS[id] && PLANTS[id].sunValue > 0))) return null;
-  if (!out.some((id) => PLANTS[id].attack)) return null;
-  return out;
+  return out.length ? out : null;
 }
 
 function loadProgress() {
@@ -10422,7 +10422,7 @@ function loadProgress() {
     const nightmareRecords = loadRecordMap(data.nightmareRecords);   // 噩梦难度独立记录，不与普通 / 简单互相覆盖
     // 旧版本只保存了 { unlocked: 2 }：视为第一关已通关
     const firstId = LEVELS[0].id;
-    if (unlocked >= 2 && !records[firstId]) {
+    if (unlocked >= 2 && !records[firstId] && !easyRecords[firstId] && !nightmareRecords[firstId]) {
       const rec = emptyRecord();
       rec.cleared = true;
       records[firstId] = rec;
@@ -10430,8 +10430,7 @@ function loadProgress() {
     // 已通关的关卡自动补足解锁数
     let clearedThrough = 0;
     for (let i = 0; i < LEVELS.length; i++) {
-      const r = records[LEVELS[i].id];
-      if (r && r.cleared) clearedThrough = Math.max(clearedThrough, i + 1);
+      if ([records,easyRecords,nightmareRecords].some(map=>map[LEVELS[i].id]?.cleared)) clearedThrough = Math.max(clearedThrough, i + 1);
     }
     unlocked = clamp(Math.max(unlocked, Math.min(LEVELS.length, clearedThrough + 1)), 1, LEVELS.length);
     const lastLevel = isFinite(data.lastLevel) ? clamp(Math.floor(data.lastLevel), 0, unlocked - 1) : 0;
@@ -11363,15 +11362,9 @@ function restoreCampaignProgress() {
 
 /* 各界面按钮矩形（渲染与点击共用，避免错位） */
 const UI = {
-  // 八关布局：4 列 × 2 行，紧凑 106×150，间距 8 / 8，整体居中
-  menuLevel1: { x: 40, y: 162, w: 174, h: 150 },
-  menuLevel2: { x: 222, y: 162, w: 174, h: 150 },
-  menuLevel3: { x: 404, y: 162, w: 174, h: 150 },
-  menuLevel4: { x: 586, y: 162, w: 174, h: 150 },
-  menuLevel5: { x: 40, y: 320, w: 174, h: 150 },
-  menuLevel6: { x: 222, y: 320, w: 174, h: 150 },
-  menuLevel7: { x: 404, y: 320, w: 174, h: 150 },
-  menuLevel8: { x: 586, y: 320, w: 174, h: 150 },
+  // 三列九关，鼠标、触屏与渲染共用同一组矩形。
+  ...Object.fromEntries(Array.from({length:9}, (_,i)=>['menuLevel'+(i+1),
+    {x:32+(i%3)*248, y:116+Math.floor(i/3)*118, w:240, h:110} ])),
   menuHowto: { x: 300, y: 380, w: 200, h: 42 },
   menuMusic: { x: 668, y: 16, w: 116, h: 32 },
   resume: { x: 275, y: 438, w: 250, h: 50 },
@@ -14544,6 +14537,8 @@ function updateWaves(g, dt) {
   } else if (g.waveIndex < g.waves.length - 1) {
     g.waveGap -= dt;
     if (g.waveGap <= 0) startWave(g, g.waveIndex + 1);
+  } else if (g.levelDef.scene==='tide') {
+    g.waveElapsed += dt; // 终波刷兵结束后，潮汐仍按战斗时间循环。
   }
 }
 
@@ -16345,11 +16340,12 @@ function drawBossBar(ctx, g) {
     ctx.fillStyle = '#120b0c'; ctx.fillRect(bx - 1, ay - 1, bw + 2, 7);
     ctx.fillStyle = '#243746'; ctx.fillRect(bx, ay, bw, 5);
     const ar = clamp(boss.armor / boss.maxArmor, 0, 1);
-    ctx.fillStyle = boss.armorType === 'iceblock' ? '#8fe8ff' : boss.armorType === 'gold' ? '#ffe36a' : boss.armorType === 'fossil' ? '#ff8c3a' : '#ffb347';
+    ctx.fillStyle = def.armorType === 'iceblock' ? '#8fe8ff' : def.armorType === 'gold' ? '#ffe36a' : def.armorType === 'fossil' ? '#ff8c3a' : '#ffb347';
     ctx.fillRect(bx, ay, Math.round(bw * ar), 5);
-    const label = boss.armorType === 'iceblock' ? (boss.armor > 0 ? '冰甲' : '冰甲已破')
-      : boss.armorType === 'gold' ? (boss.armor > 0 ? '黄金面具' : '面具已碎')
-      : boss.armorType === 'fossil' ? (boss.armor > 0 ? '熔岩护甲' : '护甲已碎')
+    const label = def.armorType === 'iceblock' ? (boss.armor > 0 ? '冰甲' : '冰甲已破')
+      : def.armorType === 'gold' ? (boss.armor > 0 ? '黄金面具' : '面具已碎')
+      : def.armorType === 'fossil' ? (boss.armor > 0 ? '熔岩护甲' : '护甲已碎')
+      : def.armorType === 'reef' ? (boss.armor > 0 ? '珊瑚甲' : '已破甲')
       : (boss.armor > 0 ? '机甲' : '机甲已破');
     drawText(ctx, label, bx + bw + 8, ay + 6, 10, boss.armor > 0 ? '#cfe8ff' : '#ff9a8a', { stroke: '#160a0a', strokeWidth: 3 });
   }
@@ -20327,7 +20323,8 @@ function drawLevelCard(ctx, idx, r, t) {
     { fill: '#f3dbe0', border: '#8a2330', badge: '#8a2330', sub: '#7a2430', bg: '#4a1826' },
     { fill: '#e4e2f4', border: '#3a3878', badge: '#3d3a80', sub: '#34316e', bg: '#1d1b46' },
     { fill: '#dff1ec', border: '#237a6a', badge: '#237a6a', sub: '#1f6a5e', bg: '#123a3c' },
-    { fill: '#f6e6c8', border: '#9a4a1e', badge: '#a8481c', sub: '#93401a', bg: '#3a2216' }
+    { fill: '#f6e6c8', border: '#9a4a1e', badge: '#a8481c', sub: '#93401a', bg: '#3a2216' },
+    { fill:'#d2f3ed',border:'#25768a',badge:'#18637b',sub:'#20546a',bg:'#12354b' }
   ];
   const theme = themes[idx] || themes[0];
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -20346,58 +20343,24 @@ function drawLevelCard(ctx, idx, r, t) {
     });
   }
   // 关卡徽章
-  const bx = dx + 7;
-  ctx.fillStyle = '#20140b'; ctx.fillRect(bx, y + 8, 52, 22);
-  ctx.fillStyle = unlocked ? theme.badge : '#5b5345'; ctx.fillRect(bx + 2, y + 10, 48, 18);
-  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(bx + 2, y + 10, 48, 3);
-  drawText(ctx, level.short, bx + 26, y + 24, 12, unlocked ? '#fff4cf' : '#cfc6b4', { align: 'center' });
-  // 右上角状态（新解锁优先，其次显示已通关）
-  const rec = state.records[level.id];
-  const sx = dx + w - 59;
-  if (unlocked && state.newUnlockLevel === idx && idx > 0) {
-    const pulse = 0.75 + 0.25 * Math.abs(Math.sin(t * 3.2));
-    ctx.fillStyle = '#20140b'; ctx.fillRect(sx, y + 9, 50, 20);
-    ctx.fillStyle = 'rgba(255, 210, 64, ' + pulse.toFixed(2) + ')';
-    ctx.fillRect(sx + 2, y + 11, 46, 16);
-    drawText(ctx, '新解锁', sx + 25, y + 24, 11, '#3a230c', { align: 'center' });
-  } else if (unlocked && rec && rec.cleared) {
-    ctx.fillStyle = '#20140b'; ctx.fillRect(sx, y + 9, 50, 20);
-    ctx.fillStyle = '#4f8a2f'; ctx.fillRect(sx + 2, y + 11, 46, 16);
-    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(sx + 2, y + 11, 46, 3);
-    drawText(ctx, '已通关', sx + 25, y + 24, 11, '#fff7d6', { align: 'center' });
-  }
-  const ink = unlocked?'#302114':'#f1e6d0';
-  const accent = unlocked?theme.sub:'#dbcaad';
-  drawText(ctx,level.name,dx+10,y+51,16,ink);
-  drawText(ctx,level.waves.length+' 波',dx+w-10,y+50,11,accent,{align:'right'});
+  const ink = unlocked?'#302114':'#f1e6d0', accent = unlocked?theme.sub:'#d7c9ac';
+  const bx=dx+9, rec=campaignRecord(level.id), fresh=unlocked&&state.newUnlockLevel===idx&&idx>0;
+  ctx.fillStyle=unlocked?theme.badge:'#5b5345';
+  ctx.fillRect(bx,y+9,48,20);
+  drawText(ctx,level.short,bx+24,y+24,11.5,'#fff4cf',{align:'center'});
+  drawText(ctx,level.name,bx+56,y+25,16,ink);
+  const detail=fresh?'新解锁':rec?.cleared?'已通关':level.waves.length+' 波';
+  drawText(ctx,detail,dx+w-12,y+24,11, fresh?'#b34417':accent,{align:'right'});
   ctx.fillStyle=unlocked?theme.bg:'#29241f';
-  ctx.fillRect(dx+9,y+60,46,45);
-  ctx.save();
-  ctx.translate(dx+32,y+100);
-  drawZombiePreview(ctx,level.elite,0,0);
-  ctx.restore();
-  drawFittedText(ctx,'精英 · '+ZOMBIES[level.elite].name.replace(/僵尸$/,''),dx+61,y+77,w-69,11.8,ink,{minSize:10});
-  drawText(ctx,level.themeLabel,dx+61,y+96,11,accent);
-  drawFittedText(ctx,'首领 · '+ZOMBIES[level.boss].name,dx+10,y+121,w-20,11,ink,{minSize:9});
-  // 难度指示
-  drawText(ctx, '难度', dx + 7, y + 141, narrow ? 9.5 : 10.5, unlocked ? '#6b5238' : '#8f8370');
-  for (let i = 0; i < 3; i++) drawPip(ctx, dx + (narrow ? 32 : 37) + i * (narrow ? 8.6 : 10), y + 137, i < level.difficulty, !unlocked);
-  // 本地最佳纪录：通关后显示最佳用时，未通关时显示最远波数
-  if (unlocked && rec) {
-    let recordTxt = '';
-    let recordColor = '#7a5a36';
-    if (rec.cleared && rec.bestTime != null) {
-      recordTxt = (narrow ? '' : '最佳 ') + fmtTime(rec.bestTime);
-      recordColor = '#3f6b28';
-    } else if (!rec.cleared && rec.bestWave > 0) {
-      recordTxt = '最远 ' + Math.min(rec.bestWave, level.waves.length) + ' 波';
-    }
-    if (recordTxt) {
-      drawText(ctx, recordTxt, dx + w - (narrow ? 6 : 8), y + 141, narrow ? 8.5 : 9, recordColor, {
-        align: 'right', stroke: unlocked ? '#fff3d8' : null, strokeWidth: 2
-      });
-    }
-  }
+  ctx.fillRect(bx,y+35,48,45);
+  drawZombiePreview(ctx,level.elite,bx+24,y+75);
+  drawFittedText(ctx,'精英 · '+ZOMBIES[level.elite].name.replace(/僵尸$/,''),bx+56,y+51,160,13,ink,{minSize:11});
+  drawFittedText(ctx,'首领 · '+ZOMBIES[level.boss].name,bx+56,y+73,160,11.5,accent,{minSize:10});
+  for(let i=0;i<3;i++) drawPip(ctx,bx+11+13*i,y+93,i<level.difficulty,!unlocked);
+  drawText(ctx,level.themeLabel,bx+56,y+97,11,accent);
+  const best=rec?.cleared && rec.bestTime!=null?'最佳 '+fmtTime(rec.bestTime):
+    rec?.bestWave?'最远 '+Math.min(rec.bestWave,level.waves.length)+' 波':'';
+  if(unlocked&&best)drawFittedText(ctx,best,dx+w-12,y+97,82,10,accent,{align:'right',minSize:9});
   if (hovered || lockedHover) {
     ctx.strokeStyle = hovered ? '#ffd23a' : 'rgba(180, 150, 110, 0.55)';
     ctx.lineWidth = 2;
@@ -20485,7 +20448,7 @@ function renderMenu(ctx) {
 
   // 底部提示与概要
   drawText(ctx, menuHintText(), 400, 562, 14, menuHintColor(), { align: 'center', stroke: '#1a100a', strokeWidth: 4 });
-  drawText(ctx, '八大区域  ·  80 种植物  ·  73 种敌人  ·  8 名区域精英  ·  9 位首领', 400, 585, 12, '#b9c99b', {
+  drawText(ctx, '九大区域  ·  90 种植物自由选  ·  88 种敌人  ·  9 名区域精英  ·  10 位首领', 400, 585, 12, '#b9c99b', {
     align: 'center', stroke: '#14200f', strokeWidth: 3
   });
 }
@@ -20543,7 +20506,7 @@ function drawMenuButtons(ctx) {
 
 /* 主菜单底部提示文案（新解锁 / 通关进度 / 断点 / 操作提示，toast 优先） */
 function menuHintText() {
-  const clearedCount = LEVELS.reduce((n, lv) => n + (state.records[lv.id] && state.records[lv.id].cleared ? 1 : 0), 0);
+  const clearedCount = LEVELS.reduce((n, lv) => n + (campaignRecord(lv.id)?.cleared ? 1 : 0), 0);
   if (state.uiToast) return state.uiToast.text;
   if (state.newUnlockLevel >= 0 && LEVELS[state.newUnlockLevel]) {
     return '新关卡已解锁：' + LEVELS[state.newUnlockLevel].short + '「' + LEVELS[state.newUnlockLevel].name + '」';
@@ -20559,14 +20522,14 @@ function menuHintColor() {
   if (state.uiToast) return state.uiToast.color;
   if (state.newUnlockLevel >= 0 && LEVELS[state.newUnlockLevel]) return '#ffe36a';
   if (state.checkpoint) return '#ffe36a';
-  const clearedCount = LEVELS.reduce((n, lv) => n + (state.records[lv.id] && state.records[lv.id].cleared ? 1 : 0), 0);
+  const clearedCount = LEVELS.reduce((n, lv) => n + (campaignRecord(lv.id)?.cleared ? 1 : 0), 0);
   if (clearedCount >= LEVELS.length) return '#b9f08a';
   if (clearedCount > 0) return '#d7f0a8';
   return '#f3e6c2';
 }
 
 /* ------------------------------ 关卡选择界面 ------------------------------ */
-/* 把原来的七张关卡卡片从主菜单移到独立界面，坐标沿用 106×150 紧凑排布（y=186，中心 y=261） */
+
 function renderLevels(ctx) {
   const t = state.menuT;
   ctx.drawImage(sceneCanvasFor(-1), 0, 0, VIEW_W, VIEW_H);
@@ -20576,20 +20539,16 @@ function renderLevels(ctx) {
   grd.addColorStop(1, 'rgba(7, 13, 9, 0.82)');
   ctx.fillStyle = grd;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  drawMenuSun(ctx, 694, 120 + Math.sin(t * 1.4) * 6, 2.1, t);
-  drawMenuSun(ctx, 92, 158 + Math.cos(t * 1.2) * 5, 1.4, t);
-  drawText(ctx, 'P I X E L   L A W N   D E F E N S E', 400, 46, 13, '#e4f2a6', {
+  drawMenuSun(ctx, 100, 63 + Math.sin(t * 1.4) * 5, 1.6, t);
+  drawTitleLeaves(ctx, 51, 92);
+  drawText(ctx, '选择关卡', 400, 65, 39, '#ffe36a', {align:'center',stroke:'#2a1a0c',strokeWidth:8});
+  drawText(ctx, '通关解锁下一区域  ·  精英头顶有金色标记  ·  全部植物自由搭配', 400, 99, 14, '#e9dcb6', {
     align: 'center', stroke: '#14200f', strokeWidth: 4
   });
-  drawTitleLeaves(ctx, 100, 96);
-  drawText(ctx, '选择关卡', 400, 112, 46, '#ffe36a', { align: 'center', stroke: '#2a1a0c', strokeWidth: 9 });
-  drawText(ctx, '每关都有独特的精英与首领  ·  精英头顶有金色标记  ·  通关后解锁下一区域', 400, 146, 14.5, '#e9dcb6', {
-    align: 'center', stroke: '#14200f', strokeWidth: 4
-  });
-  for (let i = 0; i < LEVELS.length && i < 8; i++) drawLevelCard(ctx, i, UI['menuLevel' + (i + 1)], t);
+  for (let i=0;i<LEVELS.length;i++) drawLevelCard(ctx,i,UI['menuLevel'+(i+1)],t);
 
   let hint, hintColor = '#f3e6c2';
-  const clearedCount = LEVELS.reduce((n, lv) => n + (state.records[lv.id] && state.records[lv.id].cleared ? 1 : 0), 0);
+  const clearedCount = LEVELS.reduce((n, lv) => n + (campaignRecord(lv.id)?.cleared ? 1 : 0), 0);
   if (state.uiToast) {
     hint = state.uiToast.text;
     hintColor = state.uiToast.color;
@@ -20610,7 +20569,7 @@ function renderLevels(ctx) {
     size: 14, tone: AudioSys.isMusicOn() ? 'green' : 'wood', active: AudioSys.isMusicOn(), hover: hoverOn(UI.menuMusic)
   });
   drawButton(ctx, UI.levelsBack, '返回主菜单', { tone: 'wood', size: 18, hover: hoverOn(UI.levelsBack) });
-  drawText(ctx, '收集阳光 · 选择植物卡 · 布置 5×9 草坪防线 · 逐关解锁挑战 · 第八关迎战暴龙化石王', 400, 566, 13.5, '#d9cba4', {
+  drawText(ctx, '第九关  ·  潮汐灯塔   /   留意涨潮方向，守住深海潮王的双行浪击', 400, 566, 13.5, '#d9cba4', {
     align: 'center', stroke: '#1a100a', strokeWidth: 4
   });
 }
@@ -20740,18 +20699,18 @@ function renderHowto(ctx) {
     ['t', 'Start 确认 / 暂停；LT / RT 或右摇杆滚动选卡列表'],
     ['t', '右上角「1× / 2×」：切换倍速（2× 自动收阳光）'],
     ['h', '种植规则'],
-    ['t', '选卡须含 1 种阳光植物 + 1 种攻击植物，最多 8 种混搭'],
+    ['t', '90 种植物全部可选，每局自由搭配 1 至 8 种'],
     ['t', '悬停草坪看预览：绿色可种、红色不可种'],
     ['t', '卡片变暗为阳光不足或冷却；铲除不返阳光'],
     ['t', '设置：开关音乐、音效与全屏']
   ];
   const right = [
     ['h', '关卡目标'],
-    ['t', '八关 10/15/16/20/24/25/25/25 波（每关 ≤25 波）；清光敌军获胜，任一行失去割草机后被突破即失败。'],
+    ['t', '九关共 185 波，消灭敌军获胜。失去割草机后该行被突破即失败。'],
     ['h', '植物、僵尸与彩蛋'],
-    ['t', '选卡按五大功能分类选 8 种；僵尸图鉴 4 页（含隐藏页）；点卡牌 / 激光 / 香蕉炮发动技能，能量花产叶，点叶再点植物强化。'],
+    ['t', '五类植物可上下滚动浏览。能量花产叶，点叶再点植物进行强化。'],
     ['t', '抛投越墓碑与挡板、火炬点燃、红针花变攻防、瓷砖萝卜铺能量地板；第三批撑杆 / 读报 / 阳伞 / 机甲 / 街机等。'],
-    ['t', '第四批植物：高坚果挡翻越、火焰豌豆溅射、双向防绕后、芦荟治疗、全息再生、甜薯拉怪、醋栗电网、爆炸坚果自爆、阳光番茄闪晕、杨桃五向、蟾蜍产阳光。'],
+    ['t', '潮汐灯塔从第 3 波开始涨潮。蓝色箭头提前两秒标记加速行，可用定潮藻控速。红色警戒线标记首领浪击。'],
     ['t', '选卡时点开「本关敌情」查看精英、首领与增援。金色标记代表区域精英。冰原第 20 波还有冰霜雪怪王。'],
     ['h', '难度差异（选卡界面顶部切换）'],
     ['t', '简单（约 0.75×）：生命 0.92 / 速度 0.98 / 伤害 0.92 / 数量 0.96 / 间隔 1.04·1.02，轻松上手但机制全保留。'],
@@ -20768,7 +20727,8 @@ function renderHowto(ctx) {
 /* ------------------------------ 选卡界面 ------------------------------ */
 
 function selectionValid() {
-  return state.selected.some((id) => id === 'sunflower' || id === 'primalsunflower' || id === 'sunshroom' || (PLANTS[id] && PLANTS[id].sunValue > 0)) && state.selected.some((id) => PLANTS[id] && PLANTS[id].attack);
+  const deck = sanitizeDeck(state.selected);
+  return !!deck && deck.length === state.selected.length;
 }
 
 /* 选卡卡片：奶油白卡面 + 细描边 + 大预览 + 清晰黑体名称 + 左下角价格 + 职业色标 + 冷却数字与进度条 */
@@ -20807,7 +20767,7 @@ function drawSelectCard(ctx, gi, id, selected, order, hovered, shakeX) {
   }
 
   // 职业小色标（预览区左上角）
-  const chipTxt = def.tags || role.label;
+  const chipTxt = (def.tide?'新·':'')+(def.tags || role.label);
   const chipTw = measureTextW(ctx, chipTxt, 9);
   const chipW = Math.round(chipTw + 12), chipH = 14;
   softPanel(ctx, pvX + 4, pvY + 4, chipW, chipH, 7, role.color, 'rgba(255,255,255,0.28)', 0.8);
@@ -21383,7 +21343,9 @@ function renderSelect(ctx, dt) {
     hint = state.codexOpen ? '点击收起僵尸图鉴' : '点击展开僵尸图鉴（查看本关僵尸与特性）';
     hintColor = '#ffdc94';
   } else if (!valid) {
-    hint = '至少选择 1 种攻击植物（攻击 / 范围爆发）+ 1 种阳光植物（辅助：向日葵 / 原始向日葵 / 阳光菇）'; hintColor = '#ffb1a1';
+    hint = '请选择 1 至 8 株植物，所有植物均可自由搭配'; hintColor = '#ffdf9e';
+  } else if (!state.selected.some(id=>PLANTS[id].sunValue || id==='sunflower' || id==='primalsunflower' || id==='sunshroom') || !state.selected.some(id=>PLANTS[id].attack)) {
+    hint = '可以直接开战 · 建议带上产阳光和攻击植物'; hintColor = '#ffdf9e';
   } else {
     const role = PLANT_ROLES[tab];
     hint = '本关建议 · ' + level.tip;
@@ -21529,10 +21491,15 @@ function resumeBattle() {
 
 /* 主菜单选择关卡：未解锁的关卡晃动提示，已解锁的进入选卡 */
 /* “开始游戏”推荐关卡：刚解锁的关卡 > 第一个已解锁但未通关的关卡 > 最高已解锁关卡 */
+// Campaign progression is shared. The displayed best time stays tied to its difficulty.
+function campaignRecord(id) {
+  const all=[recordsForDifficulty(selectedDifficulty)[id],state.records[id],state.easyRecords?.[id],state.nightmareRecords?.[id]];
+  return all.find(r=>r?.cleared) || all.find(Boolean);
+}
 function recommendedLevel() {
   if (state.newUnlockLevel >= 0 && state.newUnlockLevel < state.unlockedLevels) return state.newUnlockLevel;
   for (let i = 0; i < state.unlockedLevels; i++) {
-    const rec = state.records[LEVELS[i].id];
+    const rec = campaignRecord(LEVELS[i].id);
     if (!rec || !rec.cleared) return i;
   }
   return clamp(state.unlockedLevels - 1, 0, LEVELS.length - 1);
@@ -21567,7 +21534,7 @@ function enterLevel(idx) {
 function tryStartFromSelect() {
   if (state.levelIndex >= state.unlockedLevels) state.levelIndex = 0;
   if (!selectionValid()) {
-    showSelectToast('至少需要 1 种攻击植物和 1 种阳光植物（向日葵 / 阳光菇）！', '#ffb1a1', 1.8);
+    showSelectToast('请先选择至少一株植物', '#ffb1a1', 1.8);
     state.uiShake = { t: 0.35, target: 'start', idx: 0 };
     SFX.error();
     return;

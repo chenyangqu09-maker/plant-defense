@@ -14,7 +14,7 @@ for(let type of Object.keys(PLANTS)){
 }
 console.log('plant restore OK')
 // Accelerated progression check: prebuilt defenses and cleanup, not a balance benchmark.
-for(let li=0;li<8;li++){
+for(let li=0;li<LEVELS.length;li++){
  const g=createGame(base,li);state.game=g;state.screen='playing';g.waveGap=.02;
  for(let r=0;r<5;r++)for(const [c,id] of ['splitpea','laserbean','wintermelon','cactus','lightningreed','firepeashooter','wallnut'].entries()) if(!tombstoneAt(g,r,c))put(g,id,r,c)
  let last=-1

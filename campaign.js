@@ -1,4 +1,4 @@
-/* Eight authored encounters. Load after the roster extensions.
+/* Nine authored encounters. Load after the roster extensions.
  * A beat is a group of enemies sent together. Each wave has one or more beats,
  * interleaved with the level's regulars. Lane offsets below are relative to
  * a rotating lead lane. Fixed schedules keep save/restore deterministic. */
@@ -60,6 +60,19 @@
       line:'imp jurassic dodo jurassic jurassic impdragon', lanes:[2,0,4,1,3], offsets:[0,1,-1,2,-2],
       groups:{ A:'jurassic', B:'dodo', C:'impdragon', D:'chickenwrangler', F:'zombiebull', G:'punk', H:'bug', E:'rockpuncher jurassic' },
       score:'A B DC H FC EBD GH FD CG EFD BH FG CD DG EFCB GF DH EBG FC EEDH GBF ECD FGD EEFDC EEFGDC', reinforcements:'zchicken imp', intro:'小鬼龙免疫火焰，带上非火系输出'
+    },
+    {
+      name:'潮汐灯塔', theme:'涨潮与破甲', elite:'breakwater', boss:'bosstide',
+      tip:'定潮藻压浪，锥贝兰破甲', counter:'定潮藻控速', banner:'破浪骑士登陆',
+      line:'brine surfskate limpet brine urchin limpet crabguard',
+      lanes:[2,1,3,0,4,2,0,3,1,4], offsets:[0,0,1,-1,2],
+      groups:{
+        A:'brine', B:'surfskate surfskate', C:'limpet brine', D:'conch brine',
+        E:'breakwater surfskate', F:'lanternfish', G:'pearlnurse limpet', H:'urchin',
+        I:'inkpot', J:'crabguard', K:'stormray', L:'reefsmith limpet', M:'whalebell', N:'saltarcher'
+      },
+      score:'A B C D FB ECB GH ID CJ EGB KF LB MHD NG ECLI BJG KFM EHDN LJC EEMG IBK FNL EJMD EEKLI EMNJGKF',
+      reinforcements:'', intro:'蓝箭头预告涨潮行，留意破浪骑士冲锋'
     }
   ];
   const counts = [
@@ -70,11 +83,12 @@
     [3,5,6,7,12,8,9,10,11,16,12,12,13,13,18,13,14,14,20,15,15,22,16,28],
     [4,6,10,8,9,10,15,11,12,13,14,21,15,15,16,17,24,17,18,19,26,18,21,27,33],
     [4,6,10,8,10,15,12,13,14,19,14,15,16,16,23,17,18,19,19,24,19,20,21,27,33],
-    [5,7,11,10,11,17,13,14,15,22,16,17,18,19,26,20,21,22,23,31,24,25,26,34,40]
+    [5,7,11,10,11,17,13,14,15,22,16,17,18,19,26,20,21,22,23,31,24,25,26,34,40],
+    [5,7,11,10,12,17,14,15,16,22,17,18,19,20,27,21,22,23,24,32,25,26,27,36,42]
   ];
   function schedule(c, i, code, wi, old) {
     const final = wi === counts[i].length - 1;
-    const big = !!old.big || code.includes('E') || code.includes('K');
+    const big = !!old.big || code.includes('E') || (i===6 && code.includes('K'));
     const spawns = [], n = counts[i][wi], wave = wi + 1;
     const regulars = c.line.split(' ');
     const lead = c.lanes[wi % c.lanes.length];
@@ -92,7 +106,7 @@
     });
     // After the opening, add a staggered escort behind the vanguard.
     // Limit disruptive casters and long-range artillery to scripted groups.
-    const escorts = ['cone','arcade','parasol','barrel','knight','excavator','troglobite','chickenwrangler'];
+    const escorts = ['cone','arcade','parasol','barrel','knight','excavator','troglobite','chickenwrangler','limpet'];
     if(wi>=6) {
       const count = (i<2 ? Number(big) : Math.min(3,Math.floor(n/8)));
       for(let j=0;j<count;j++) add(escorts[i],lead+1+2*j, duration*(.28+j*.27));
@@ -106,7 +120,7 @@
     }
     spawns.sort((a,b)=>a[2]-b[2]);
     const eliteWave = code.includes('E');
-    const frost = code.includes('K');
+    const frost = i===6 && code.includes('K');
     const banner = final?'最终波 · '+ZOMBIES[c.boss].name : frost?'冰霜雪怪王苏醒！':eliteWave?c.banner+'！':c.name+' · 大波来袭';
     const sub = final?ZOMBIES[c.boss].bossSub || c.tip : frost?'用火焰击碎冰甲，注意冰霜吐息':eliteWave?c.tip:c.intro;
     return {label:'第 '+wave+' 波',big,final,eliteWave,banner,sub,spawns,
@@ -115,7 +129,8 @@
   chapters.forEach((c,i)=>{
     const level=LEVELS[i];
     level.legacyWaves=level.waves;
-    const waves=c.score.split(' ').map((code,wi)=>schedule(c,i,code,wi,level.legacyWaves[wi]));
+    const waves=c.score.split(' ').map((code,wi)=>schedule(c,i,code,wi,level.legacyWaves[wi] || {big:[2,5,9,14,19,23,24].includes(wi)}));
+    if (!level.legacyWaves.length) level.legacyWaves=waves;
     const first=waves.findIndex(w=>w.eliteWave)+1;
     const eliteName=ZOMBIES[c.elite].name.replace(/僵尸$/,'');
     const bossName=ZOMBIES[c.boss].name.split('·')[0];
