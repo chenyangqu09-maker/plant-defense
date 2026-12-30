@@ -2,8 +2,8 @@
 const check=(x,label)=>{if(!x)throw new Error(label)};
 const oldDeck=['sunflower','twinsunflower','puffshroom','primalpeashooter','snowpea','laserbean','melonpult','cherrybomb'];
 const all=PLANT_TABS.flat();
-check(all.length===90&&new Set(all).size===90&&all.every(id=>PLANTS[id]&&cardPlantSprite(id)),'90 unique cards');
-check(LEVELS.length===9&&Object.keys(ZOMBIES).length===88,'roster');
+check(all.length===100&&new Set(all).size===100&&all.every(id=>PLANTS[id]&&cardPlantSprite(id)),'100 unique cards');
+check(LEVELS.length===10&&Object.keys(ZOMBIES).length===103,'roster');
 const L=LEVELS[8], ids=L.roster;
 check(ids.length===15&&ids.every(id=>ZOMBIES[id].tide&&Z4_SPR[id]&&!LEVELS.slice(0,8).some(l=>l.roster.includes(id))),'exclusive crew');
 check(L.waves.findIndex(w=>w.eliteWave)===5&&L.waves.length===25,'elite on wave 6');
@@ -25,7 +25,7 @@ currentBattleDifficulty='normal';
 state.screen='levels';handleClick(UI.menuLevel9.x+30,UI.menuLevel9.y+35);
 check(state.screen==='select'&&state.levelIndex===8,'level 9 click');
 state.selected=[];check(!selectionValid(),'empty cards');
-for(const deck of [['mangrove'],['wallnut','tallnut'],PLANT_ORDER.slice(-8),PLANT_TABS[0].slice(0,8)]){
+for(const deck of [['mangrove'],['wallnut','tallnut'],PLANT_ORDER.slice(82,90),PLANT_TABS[0].slice(0,8)]){
  state.selected=deck;check(selectionValid(),'unrestricted deck');
  tryStartFromSelect();render(.016);
  const saved=roundtrip(state.game);

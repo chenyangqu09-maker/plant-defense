@@ -9,6 +9,6 @@ box.window=box
 vm.createContext(box)
 const run=(s,name)=>vm.runInContext(s,box,{filename:name,timeout:85000})
 for(const m of fs.readFileSync('index.html','utf8').matchAll(/script src="([^"]+)"/g))run(fs.readFileSync(m[1].split("?")[0],'utf8'),m[1])
-for (const suite of ["rules.js","simulation.js","tide.js"]) {
+for (const suite of ["rules.js","simulation.js","tide.js","orbit.js"]) {
   run('(()=>{\n'+fs.readFileSync(__dirname+'/'+suite,'utf8')+'\n})()',suite);
 }

@@ -11362,15 +11362,16 @@ function restoreCampaignProgress() {
 
 /* 各界面按钮矩形（渲染与点击共用，避免错位） */
 const UI = {
-  // 三列九关，鼠标、触屏与渲染共用同一组矩形。
+  // 前三行九关，末行天文台，鼠标、触屏与渲染共用同一组矩形。
   ...Object.fromEntries(Array.from({length:9}, (_,i)=>['menuLevel'+(i+1),
-    {x:32+(i%3)*248, y:116+Math.floor(i/3)*118, w:240, h:110} ])),
+    {x:32+(i%3)*248, y:91+Math.floor(i/3)*116, w:240, h:110} ])),
+  menuLevel10:{x:32,y:440,w:736,h:72},
   menuHowto: { x: 300, y: 380, w: 200, h: 42 },
   menuMusic: { x: 668, y: 16, w: 116, h: 32 },
   resume: { x: 275, y: 438, w: 250, h: 50 },
   howtoBack: { x: 300, y: 524, w: 200, h: 46 },
   // 关卡选择界面 / 设置界面（主菜单改为 PvZ1 式竖排选项按钮，由 menuButtons() 动态布局）
-  levelsBack: { x: 300, y: 506, w: 200, h: 38 },
+  levelsBack: { x: 300, y: 550, w: 200, h: 38 },
   settingsBack: { x: 300, y: 452, w: 200, h: 46 },
   setMusic: { x: 436, y: 176, w: 148, h: 40 },
   setSound: { x: 436, y: 236, w: 148, h: 40 },
@@ -14537,7 +14538,7 @@ function updateWaves(g, dt) {
   } else if (g.waveIndex < g.waves.length - 1) {
     g.waveGap -= dt;
     if (g.waveGap <= 0) startWave(g, g.waveIndex + 1);
-  } else if (g.levelDef.scene==='tide') {
+  } else if ((g.levelDef.scene==='tide'||g.levelDef.scene==='orbit')) {
     g.waveElapsed += dt; // 终波刷兵结束后，潮汐仍按战斗时间循环。
   }
 }
@@ -16345,6 +16346,7 @@ function drawBossBar(ctx, g) {
     const label = def.armorType === 'iceblock' ? (boss.armor > 0 ? '冰甲' : '冰甲已破')
       : def.armorType === 'gold' ? (boss.armor > 0 ? '黄金面具' : '面具已碎')
       : def.armorType === 'fossil' ? (boss.armor > 0 ? '熔岩护甲' : '护甲已碎')
+      : def.armorType === 'stellar' ? (boss.armor > 0 ? '星核甲' : '已破甲')
       : def.armorType === 'reef' ? (boss.armor > 0 ? '珊瑚甲' : '已破甲')
       : (boss.armor > 0 ? '机甲' : '机甲已破');
     drawText(ctx, label, bx + bw + 8, ay + 6, 10, boss.armor > 0 ? '#cfe8ff' : '#ff9a8a', { stroke: '#160a0a', strokeWidth: 3 });
@@ -20315,6 +20317,10 @@ function drawLevelCard(ctx, idx, r, t) {
   const shake = state.uiShake && state.uiShake.target === 'level' && state.uiShake.idx === idx
     ? Math.round(Math.sin(state.uiShake.t * 70) * 4 * (state.uiShake.t / 0.35)) : 0;
   const dx = x + shake;
+  if(level.scene==='orbit'){
+    drawOrbitCard(ctx,level,dx,y,w,h,unlocked,hovered||lockedHover,t);
+    return;
+  }
   const themes = [
     { fill: '#f3e4b8', border: '#6b4a28', badge: '#3f7d2a', sub: '#7a5a36', bg: '#27421f' },
     { fill: '#fbf0cd', border: '#b8721e', badge: '#b1561d', sub: '#a35a17', bg: '#4a3319' },
@@ -20448,7 +20454,7 @@ function renderMenu(ctx) {
 
   // 底部提示与概要
   drawText(ctx, menuHintText(), 400, 562, 14, menuHintColor(), { align: 'center', stroke: '#1a100a', strokeWidth: 4 });
-  drawText(ctx, '九大区域  ·  90 种植物自由选  ·  88 种敌人  ·  9 名区域精英  ·  10 位首领', 400, 585, 12, '#b9c99b', {
+  drawText(ctx, '十大区域  ·  100 种植物自由选  ·  103 种敌人  ·  10 名区域精英  ·  11 位首领', 400, 585, 12, '#b9c99b', {
     align: 'center', stroke: '#14200f', strokeWidth: 3
   });
 }
@@ -20540,9 +20546,9 @@ function renderLevels(ctx) {
   ctx.fillStyle = grd;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   drawMenuSun(ctx, 100, 63 + Math.sin(t * 1.4) * 5, 1.6, t);
-  drawTitleLeaves(ctx, 51, 92);
-  drawText(ctx, '选择关卡', 400, 65, 39, '#ffe36a', {align:'center',stroke:'#2a1a0c',strokeWidth:8});
-  drawText(ctx, '通关解锁下一区域  ·  精英头顶有金色标记  ·  全部植物自由搭配', 400, 99, 14, '#e9dcb6', {
+  drawTitleLeaves(ctx, 36, 92);
+  drawText(ctx, '选择关卡', 400, 49, 36, '#ffe36a', {align:'center',stroke:'#2a1a0c',strokeWidth:8});
+  drawText(ctx, '通关解锁下一区域  ·  精英头顶有金色标记  ·  全部植物自由搭配', 400, 78, 14, '#e9dcb6', {
     align: 'center', stroke: '#14200f', strokeWidth: 4
   });
   for (let i=0;i<LEVELS.length;i++) drawLevelCard(ctx,i,UI['menuLevel'+(i+1)],t);
@@ -20564,14 +20570,12 @@ function renderLevels(ctx) {
   } else {
     hint = '点击已解锁的关卡卡片进入选卡界面 · 通关前一关解锁下一关';
   }
-  drawText(ctx, hint, 400, 490, 14, hintColor, { align: 'center', stroke: '#1a100a', strokeWidth: 4 });
+  drawText(ctx, hint, 400, 536, 14, hintColor, { align: 'center', stroke: '#1a100a', strokeWidth: 4 });
   drawButton(ctx, UI.menuMusic, AudioSys.isMusicOn() ? '♪ 音乐 开' : '♪ 音乐 关', {
     size: 14, tone: AudioSys.isMusicOn() ? 'green' : 'wood', active: AudioSys.isMusicOn(), hover: hoverOn(UI.menuMusic)
   });
   drawButton(ctx, UI.levelsBack, '返回主菜单', { tone: 'wood', size: 18, hover: hoverOn(UI.levelsBack) });
-  drawText(ctx, '第九关  ·  潮汐灯塔   /   留意涨潮方向，守住深海潮王的双行浪击', 400, 566, 13.5, '#d9cba4', {
-    align: 'center', stroke: '#1a100a', strokeWidth: 4
-  });
+
 }
 
 /* ------------------------------ 设置界面 ------------------------------ */
@@ -20699,18 +20703,18 @@ function renderHowto(ctx) {
     ['t', 'Start 确认 / 暂停；LT / RT 或右摇杆滚动选卡列表'],
     ['t', '右上角「1× / 2×」：切换倍速（2× 自动收阳光）'],
     ['h', '种植规则'],
-    ['t', '90 种植物全部可选，每局自由搭配 1 至 8 种'],
+    ['t', '100 种植物全部可选，每局自由搭配 1 至 8 种'],
     ['t', '悬停草坪看预览：绿色可种、红色不可种'],
     ['t', '卡片变暗为阳光不足或冷却；铲除不返阳光'],
     ['t', '设置：开关音乐、音效与全屏']
   ];
   const right = [
     ['h', '关卡目标'],
-    ['t', '九关共 185 波，消灭敌军获胜。失去割草机后该行被突破即失败。'],
+    ['t', '十关共 210 波，消灭敌军获胜。失去割草机后该行被突破即失败。'],
     ['h', '植物、僵尸与彩蛋'],
     ['t', '五类植物可上下滚动浏览。能量花产叶，点叶再点植物进行强化。'],
     ['t', '抛投越墓碑与挡板、火炬点燃、红针花变攻防、瓷砖萝卜铺能量地板；第三批撑杆 / 读报 / 阳伞 / 机甲 / 街机等。'],
-    ['t', '潮汐灯塔从第 3 波开始涨潮。蓝色箭头提前两秒标记加速行，可用定潮藻控速。红色警戒线标记首领浪击。'],
+    ['t', '潮汐灯塔蓝箭头预告加速。星轨天文台第 4 波开启换行星门，锚星草可以阻止换行。陨星落点会提前显示红圈。'],
     ['t', '选卡时点开「本关敌情」查看精英、首领与增援。金色标记代表区域精英。冰原第 20 波还有冰霜雪怪王。'],
     ['h', '难度差异（选卡界面顶部切换）'],
     ['t', '简单（约 0.75×）：生命 0.92 / 速度 0.98 / 伤害 0.92 / 数量 0.96 / 间隔 1.04·1.02，轻松上手但机制全保留。'],
@@ -20767,7 +20771,7 @@ function drawSelectCard(ctx, gi, id, selected, order, hovered, shakeX) {
   }
 
   // 职业小色标（预览区左上角）
-  const chipTxt = (def.tide?'新·':'')+(def.tags || role.label);
+  const chipTxt = (def.orbit?'新·':'')+(def.tags || role.label);
   const chipTw = measureTextW(ctx, chipTxt, 9);
   const chipW = Math.round(chipTw + 12), chipH = 14;
   softPanel(ctx, pvX + 4, pvY + 4, chipW, chipH, 7, role.color, 'rgba(255,255,255,0.28)', 0.8);

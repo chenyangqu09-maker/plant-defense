@@ -21,7 +21,7 @@ for(let d of ['normal','easy','nightmare']){
  for(let [li,l] of LEVELS.entries()){
  const g=game(li);let bosses=0
  must(g.waves.length===l.legacyWaves.length,'count')
- must(new Set(LEVELS.map(l=>l.elite)).size===9,'elite')
+ must(new Set(LEVELS.map(l=>l.elite)).size===LEVELS.length,'elite')
  for(let id of l.roster){must(ZOMBIES[id],id);seen.add(id)}
  for(let [i,w] of g.waves.entries()){
  must(w.spawns.length>0 && (!!w.final)===(i===g.waves.length-1),'final')

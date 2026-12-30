@@ -1,4 +1,4 @@
-/* Nine authored encounters. Load after the roster extensions.
+/* Ten authored encounters. Load after the roster extensions.
  * A beat is a group of enemies sent together. Each wave has one or more beats,
  * interleaved with the level's regulars. Lane offsets below are relative to
  * a rotating lead lane. Fixed schedules keep save/restore deterministic. */
@@ -73,6 +73,20 @@
       },
       score:'A B C D FB ECB GH ID CJ EGB KF LB MHD NG ECLI BJG KFM EHDN LJC EEMG IBK FNL EJMD EEKLI EMNJGKF',
       reinforcements:'', intro:'蓝箭头预告涨潮行，留意破浪骑士冲锋'
+    },
+    {
+      name:'星轨天文台', theme:'星门与陨星', elite:'warpknight', boss:'bosseclipse',
+      tip:'锚星草锁定原路，星弦花跨行追击', counter:'锚星草封门', banner:'跃迁骑士列阵',
+      line:'stargazer sparkscout moonplate cometkid stargazer dustguard halberd',
+      lanes:[2,1,3,0,4,1,2,3,0,4],offsets:[0,0,-1,1,2],
+      groups:{
+        A:'stargazer', B:'sparkscout stargazer', C:'moonplate', D:'cometkid sparkscout',
+        E:'warpknight cometkid', F:'dustguard', G:'gravmage moonplate', H:'halberd',
+        I:'orbitsmith dustguard', J:'prismeye', K:'starcaller', L:'meteorgiant',
+        M:'chronist sparkscout', N:'nightveil'
+      },
+      score:'A B C DF CD EFB GA HB ID EGJ KF LC MD NG EIJH KFB LMD ENK GJI EELF MJH IKN EGML EENKJ ELNMKJI',
+      reinforcements:'', intro:'蓝紫星门换行，留意蓝紫两端'
     }
   ];
   const counts = [
@@ -84,7 +98,8 @@
     [4,6,10,8,9,10,15,11,12,13,14,21,15,15,16,17,24,17,18,19,26,18,21,27,33],
     [4,6,10,8,10,15,12,13,14,19,14,15,16,16,23,17,18,19,19,24,19,20,21,27,33],
     [5,7,11,10,11,17,13,14,15,22,16,17,18,19,26,20,21,22,23,31,24,25,26,34,40],
-    [5,7,11,10,12,17,14,15,16,22,17,18,19,20,27,21,22,23,24,32,25,26,27,36,42]
+    [5,7,11,10,12,17,14,15,16,22,17,18,19,20,27,21,22,23,24,32,25,26,27,36,42],
+    [5,7,11,11,13,18,14,16,17,23,18,19,20,21,28,22,23,24,25,33,26,27,28,38,44]
   ];
   function schedule(c, i, code, wi, old) {
     const final = wi === counts[i].length - 1;
@@ -106,7 +121,7 @@
     });
     // After the opening, add a staggered escort behind the vanguard.
     // Limit disruptive casters and long-range artillery to scripted groups.
-    const escorts = ['cone','arcade','parasol','barrel','knight','excavator','troglobite','chickenwrangler','limpet'];
+    const escorts = ['cone','arcade','parasol','barrel','knight','excavator','troglobite','chickenwrangler','limpet','moonplate'];
     if(wi>=6) {
       const count = (i<2 ? Number(big) : Math.min(3,Math.floor(n/8)));
       for(let j=0;j<count;j++) add(escorts[i],lead+1+2*j, duration*(.28+j*.27));
