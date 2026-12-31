@@ -132,7 +132,7 @@
     if(id==='oysterleaf'){
       for(const q of g.plants)if(!q.remove&&Math.abs(p.row-q.row)+Math.abs(p.col-q.col)<=1){
         if(!(q.pearl>0))flash(g,pX(q),q.row,d.light,3);
-        q.pearl=90;
+        q.pearl=Math.max(q.pearl||0,90);
       }
       return;
     }
@@ -511,7 +511,7 @@
     c.globalAlpha=1;
     for(const p of g.plants)if(!p.remove&&p.pearl>0){
       c.fillStyle='#332f55';c.fillRect(pX(p)-18,rowCenterY(p.row)+25,36,5);
-      c.fillStyle='#bdefff';c.fillRect(pX(p)-17,rowCenterY(p.row)+26,34*p.pearl/90,3);
+      c.fillStyle='#bdefff';c.fillRect(pX(p)-17,rowCenterY(p.row)+26,34*p.pearl/(p.type==='brassroot'?180:90),3);
     }
     for(const z of g.zombies){
       if(z.dying||z.charmed||!z.def.tide)continue;

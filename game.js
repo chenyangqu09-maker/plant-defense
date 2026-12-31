@@ -10569,6 +10569,7 @@ function serializeGame(g) {
     time: g.time,
     waveIndex: g.waveIndex,
     waveElapsed: g.waveElapsed,
+    forgeValve: g.forgeValve ?? -1,
     spawnIndex: g.spawnIndex,
     waveSpawnDone: g.waveSpawnDone,
     waveGap: g.waveGap,
@@ -11217,6 +11218,7 @@ function deserializeGame(data) {
   g.time = Math.max(0, numOr(data.time, 0));
   g.waveIndex = clamp(Math.floor(numOr(data.waveIndex, -1)), -1, g.waves.length - 1);
   g.waveElapsed = Math.max(0, numOr(data.waveElapsed, 0));
+  g.forgeValve = Number.isInteger(data.forgeValve) ? data.forgeValve : -1;
   const curWave = g.waveIndex >= 0 ? g.waves[g.waveIndex] : null;
   g.spawnIndex = curWave ? clamp(Math.floor(numOr(data.spawnIndex, 0)), 0, curWave.spawns.length) : 0;
   g.waveSpawnDone = !!data.waveSpawnDone && !!curWave;
@@ -11362,10 +11364,11 @@ function restoreCampaignProgress() {
 
 /* 各界面按钮矩形（渲染与点击共用，避免错位） */
 const UI = {
-  // 前三行九关，末行天文台，鼠标、触屏与渲染共用同一组矩形。
+  // 前三行九关，末行天文台与铸造厂，鼠标、触屏与渲染共用同一组矩形。
   ...Object.fromEntries(Array.from({length:9}, (_,i)=>['menuLevel'+(i+1),
     {x:32+(i%3)*248, y:91+Math.floor(i/3)*116, w:240, h:110} ])),
-  menuLevel10:{x:32,y:440,w:736,h:72},
+  menuLevel10:{x:32,y:440,w:364,h:72},
+  menuLevel11:{x:404,y:440,w:364,h:72},
   menuHowto: { x: 300, y: 380, w: 200, h: 42 },
   menuMusic: { x: 668, y: 16, w: 116, h: 32 },
   resume: { x: 275, y: 438, w: 250, h: 50 },
@@ -14538,8 +14541,8 @@ function updateWaves(g, dt) {
   } else if (g.waveIndex < g.waves.length - 1) {
     g.waveGap -= dt;
     if (g.waveGap <= 0) startWave(g, g.waveIndex + 1);
-  } else if ((g.levelDef.scene==='tide'||g.levelDef.scene==='orbit')) {
-    g.waveElapsed += dt; // 终波刷兵结束后，潮汐仍按战斗时间循环。
+  } else if (['tide','orbit','forge'].includes(g.levelDef.scene)) {
+    g.waveElapsed += dt; // 终波刷兵结束后，场景机关仍按战斗时间循环。
   }
 }
 
@@ -16346,6 +16349,7 @@ function drawBossBar(ctx, g) {
     const label = def.armorType === 'iceblock' ? (boss.armor > 0 ? '冰甲' : '冰甲已破')
       : def.armorType === 'gold' ? (boss.armor > 0 ? '黄金面具' : '面具已碎')
       : def.armorType === 'fossil' ? (boss.armor > 0 ? '熔岩护甲' : '护甲已碎')
+      : def.armorType === 'kiln' ? (boss.armor > 0 ? '炉心甲' : '已破甲')
       : def.armorType === 'stellar' ? (boss.armor > 0 ? '星核甲' : '已破甲')
       : def.armorType === 'reef' ? (boss.armor > 0 ? '珊瑚甲' : '已破甲')
       : (boss.armor > 0 ? '机甲' : '机甲已破');
@@ -20130,6 +20134,7 @@ function renderPlaying(ctx, g) {
   drawBossBar(ctx, g);
   drawEggBlessingBanner(ctx, g);   // 暖光祝福 HUD 彩色提示条
   drawBottomBar(ctx, g);
+  if (lvDef.scene==='forge') Forge.valves(ctx,g);
   drawBanner(ctx, g);
   if (g.toast) drawToast(ctx, g);
   // 脉冲黄桃：屏幕边缘短暂的蓝色干扰纹
@@ -20317,8 +20322,8 @@ function drawLevelCard(ctx, idx, r, t) {
   const shake = state.uiShake && state.uiShake.target === 'level' && state.uiShake.idx === idx
     ? Math.round(Math.sin(state.uiShake.t * 70) * 4 * (state.uiShake.t / 0.35)) : 0;
   const dx = x + shake;
-  if(level.scene==='orbit'){
-    drawOrbitCard(ctx,level,dx,y,w,h,unlocked,hovered||lockedHover,t);
+  if(level.scene==='orbit'||level.scene==='forge'){
+    drawFinalCard(ctx,level,dx,y,w,h,unlocked,hovered||lockedHover,t);
     return;
   }
   const themes = [
@@ -20454,7 +20459,7 @@ function renderMenu(ctx) {
 
   // 底部提示与概要
   drawText(ctx, menuHintText(), 400, 562, 14, menuHintColor(), { align: 'center', stroke: '#1a100a', strokeWidth: 4 });
-  drawText(ctx, '十大区域  ·  100 种植物自由选  ·  103 种敌人  ·  10 名区域精英  ·  11 位首领', 400, 585, 12, '#b9c99b', {
+  drawText(ctx, '十一大区域  ·  110 种植物自由选  ·  118 种敌人  ·  11 名区域精英  ·  12 位首领', 400, 585, 12, '#b9c99b', {
     align: 'center', stroke: '#14200f', strokeWidth: 3
   });
 }
@@ -20703,18 +20708,18 @@ function renderHowto(ctx) {
     ['t', 'Start 确认 / 暂停；LT / RT 或右摇杆滚动选卡列表'],
     ['t', '右上角「1× / 2×」：切换倍速（2× 自动收阳光）'],
     ['h', '种植规则'],
-    ['t', '100 种植物全部可选，每局自由搭配 1 至 8 种'],
+    ['t', '110 种植物全部可选，每局自由搭配 1 至 8 种'],
     ['t', '悬停草坪看预览：绿色可种、红色不可种'],
     ['t', '卡片变暗为阳光不足或冷却；铲除不返阳光'],
     ['t', '设置：开关音乐、音效与全屏']
   ];
   const right = [
     ['h', '关卡目标'],
-    ['t', '十关共 210 波，消灭敌军获胜。失去割草机后该行被突破即失败。'],
+    ['t', '十一关共 235 波，消灭敌军获胜。失去割草机后该行被突破即失败。'],
     ['h', '植物、僵尸与彩蛋'],
     ['t', '五类植物可上下滚动浏览。能量花产叶，点叶再点植物进行强化。'],
     ['t', '抛投越墓碑与挡板、火炬点燃、红针花变攻防、瓷砖萝卜铺能量地板；第三批撑杆 / 读报 / 阳伞 / 机甲 / 街机等。'],
-    ['t', '潮汐灯塔蓝箭头预告加速。星轨天文台第 4 波开启换行星门，锚星草可以阻止换行。陨星落点会提前显示红圈。'],
+    ['t', '灯塔蓝箭头预告加速，天文台用锚星草阻止换行。铸造厂点击左侧阀门降温，每轮限一行，过热后开阀可震晕敌人。'],
     ['t', '选卡时点开「本关敌情」查看精英、首领与增援。金色标记代表区域精英。冰原第 20 波还有冰霜雪怪王。'],
     ['h', '难度差异（选卡界面顶部切换）'],
     ['t', '简单（约 0.75×）：生命 0.92 / 速度 0.98 / 伤害 0.92 / 数量 0.96 / 间隔 1.04·1.02，轻松上手但机制全保留。'],
@@ -20771,7 +20776,7 @@ function drawSelectCard(ctx, gi, id, selected, order, hovered, shakeX) {
   }
 
   // 职业小色标（预览区左上角）
-  const chipTxt = (def.orbit?'新·':'')+(def.tags || role.label);
+  const chipTxt = (def.forge?'新·':'')+(def.tags || role.label);
   const chipTw = measureTextW(ctx, chipTxt, 9);
   const chipW = Math.round(chipTw + 12), chipH = 14;
   softPanel(ctx, pvX + 4, pvY + 4, chipW, chipH, 7, role.color, 'rgba(255,255,255,0.28)', 0.8);
@@ -21761,6 +21766,7 @@ function handlePlayingClick(mx, my) {
     return;
   }
 
+  if (g.levelDef.scene==='forge' && Forge.click(g,mx,my)) return;
   // 自动拾取阳光开关：只切换开关，不取消卡片 / 铲子 / 技能瞄准，不暂停，不向草坪传播
   if (pointInRect(mx, my, HUD.autoSun)) {
     toggleAutoCollectSun(g);
@@ -22227,6 +22233,7 @@ function updateHover() {
         if (col >= 0 && col < COLS && row >= 0 && row < ROWS) g.hoverCell = { row, col };
         if (skillBarHoverIndex(g) >= 0) cur = 'pointer';
         else if (eggBadgeHover(g, mx, my)) cur = 'pointer';   // 彩蛋徽章：可点击隐藏互动
+        else if (g.levelDef.scene==='forge' && Forge.hit(mx,my)>=0) cur='pointer';
         else if (g.skillAim >= 0) cur = 'crosshair';
         else if (g.hoverSun || g.hoverLeaf) cur = 'pointer';
         else if (g.aimPlantUid || g.leafAim) cur = 'crosshair';

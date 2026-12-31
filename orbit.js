@@ -1,28 +1,23 @@
 /* 星轨天文台 | load after tide.js, before campaign.js */
-function drawOrbitCard(c,level,x,y,w,h,open,over,t){
-  const record=campaignRecord(level.id);
-  const gold='#ffdc86', frost='#bdf6ff', milk='#fbf5ff';
+function drawFinalCard(c,level,x,y,w,h,open,over,t){
+  const forge=level.scene==='forge',record=campaignRecord(level.id);
+  const gold='#ffdf94', color=forge?'#ffb875':'#aff0ff';
   c.save();
-  panel(c,x,y,w,h,open?'#25275b':'#28273d',{border:over?gold:open?'#898bfa':'#635888',thick:3,notch:5});
-  for(let j=0;j<46;j++){
-    c.fillStyle=j%4?'#899cce55':'#edd5ff88';
-    c.fillRect(x+7+(j*137)%718,y+6+(j*57)%57,2,2);
+  panel(c,x,y,w,h,open?(forge?'#512f26':'#25275b'):'#292735',
+    {border:over?gold:open?(forge?'#df7541':'#898bfa'):'#655a69',thick:3,notch:5});
+  for(let j=0;j<23;j++){
+    c.fillStyle=j%4?'#ffefcd33':'#edd5ff66';
+    c.fillRect(x+7+(j*137)%(w-15),y+6+(j*57)%57,2,2);
   }
-  c.strokeStyle='#949df3';c.lineWidth=1.5;
-  c.beginPath();c.ellipse(x+34,y+35,27,11,-.62,0,Math.PI*2);c.stroke();
-  c.fillStyle='#7275da';c.beginPath();c.arc(x+34,y+35,16,0,Math.PI*2);c.fill();
-  drawSparkle(c,x+34+24*Math.cos(t),y+35-16*Math.cos(t)+7*Math.sin(t),gold);
-  drawText(c,'第十关   ·   25 波',x+73,y+25,12,gold);
-  drawText(c,level.name,x+72,y+53,20,milk);
-  drawZombiePreview(c,level.elite,x+228,y+54);
-  drawText(c,'精英 · 跃迁骑士',x+255,y+30,13,frost);
-  drawText(c,'第 6 波登场',x+255,y+51,11,'#d3cce9');
-  drawZombiePreview(c,level.boss,x+405,y+54);
-  drawText(c,'首领 · 蚀星大帝',x+434,y+30,13,gold);
-  drawText(c,'星门换行与陨星轰击',x+434,y+51,11,'#e7dbff');
-  const status=record?.cleared?(record.bestTime!=null?'最佳 '+fmtTime(record.bestTime):'已通关'):open?'进入天文台  ›':'通关第九关解锁';
-  softPanel(c,x+577,y+15,144,42,7,open?'#f8ce72':'#3e3d5b','#948fce',1);
-  drawText(c,status,x+649,y+41,14,open?'#332345':milk,{align:'center'});
+  const status=record?.cleared?(record.bestTime!=null?'最佳 '+fmtTime(record.bestTime):'已通关'):
+    open?level.waves.length+' 波  ›':level.unlockHint;
+  drawText(c,level.short,x+13,y+24,12,gold);
+  drawText(c,level.name,x+13,y+51,17,'#fff9e3');
+  drawZombiePreview(c,level.elite,x+124,y+54);
+  drawText(c,'精英 · '+ZOMBIES[level.elite].name,x+148,y+28,12,color);
+  drawText(c,'首领 · '+ZOMBIES[level.boss].name,x+148,y+50,12,gold);
+  drawFittedText(c,status,x+w-12,y+28,94,11,'#fff9e3',{align:'right',minSize:9});
+  drawText(c,level.themeLabel,x+w-12,y+51,11,color,{align:'right'});
   c.restore();
 }
 (() => {

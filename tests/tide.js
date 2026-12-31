@@ -2,8 +2,8 @@
 const check=(x,label)=>{if(!x)throw new Error(label)};
 const oldDeck=['sunflower','twinsunflower','puffshroom','primalpeashooter','snowpea','laserbean','melonpult','cherrybomb'];
 const all=PLANT_TABS.flat();
-check(all.length===100&&new Set(all).size===100&&all.every(id=>PLANTS[id]&&cardPlantSprite(id)),'100 unique cards');
-check(LEVELS.length===10&&Object.keys(ZOMBIES).length===103,'roster');
+check(all.length===110&&new Set(all).size===110&&all.every(id=>PLANTS[id]&&cardPlantSprite(id)),'110 unique cards');
+check(LEVELS.length===11&&Object.keys(ZOMBIES).length===118,'roster');
 const L=LEVELS[8], ids=L.roster;
 check(ids.length===15&&ids.every(id=>ZOMBIES[id].tide&&Z4_SPR[id]&&!LEVELS.slice(0,8).some(l=>l.roster.includes(id))),'exclusive crew');
 check(L.waves.findIndex(w=>w.eliteWave)===5&&L.waves.length===25,'elite on wave 6');

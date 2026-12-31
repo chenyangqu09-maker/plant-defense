@@ -1,4 +1,4 @@
-/* Ten authored encounters. Load after the roster extensions.
+/* Eleven authored encounters. Load after the roster extensions.
  * A beat is a group of enemies sent together. Each wave has one or more beats,
  * interleaved with the level's regulars. Lane offsets below are relative to
  * a rotating lead lane. Fixed schedules keep save/restore deterministic. */
@@ -87,6 +87,19 @@
       },
       score:'A B C DF CD EFB GA HB ID EGJ KF LC MD NG EIJH KFB LMD ENK GJI EELF MJH IKN EGML EENKJ ELNMKJI',
       reinforcements:'', intro:'蓝紫星门换行，留意蓝紫两端'
+    },
+    {
+      name:'熔钟铸造厂',theme:'过热与泄压',elite:'bellwarden',boss:'bossfoundry',
+      tip:'点左阀降温，过热再点可震晕',counter:'霜阀草抑热',banner:'熔钟监工敲响警钟',
+      line:'apprentice coalimp riveter apprentice slagpot ironrunner cinderplate',
+      lanes:[2,3,1,0,4,2,1,3,4,0],offsets:[0,0,1,-1,2],
+      groups:{
+        A:'apprentice',B:'coalimp apprentice',C:'riveter',D:'slagpot',F:'ironrunner',
+        G:'cinderplate',E:'bellwarden riveter',H:'fanworker coalimp',I:'arcwelder',
+        J:'pliers',K:'oilsmith',L:'kilnram',M:'ashcaller',N:'clockguard'
+      },
+      score:'A B C D FC GB EAF HD IG EJH KD LC MH NI EJKG FHL IMD EGL KNI EELH NMF JKL EIMN EEHLG ELNMIKJ',
+      reinforcements:'',intro:'左侧阀门每轮可开一次，红热时泄压可震晕'
     }
   ];
   const counts = [
@@ -99,7 +112,8 @@
     [4,6,10,8,10,15,12,13,14,19,14,15,16,16,23,17,18,19,19,24,19,20,21,27,33],
     [5,7,11,10,11,17,13,14,15,22,16,17,18,19,26,20,21,22,23,31,24,25,26,34,40],
     [5,7,11,10,12,17,14,15,16,22,17,18,19,20,27,21,22,23,24,32,25,26,27,36,42],
-    [5,7,11,11,13,18,14,16,17,23,18,19,20,21,28,22,23,24,25,33,26,27,28,38,44]
+    [5,7,11,11,13,18,14,16,17,23,18,19,20,21,28,22,23,24,25,33,26,27,28,38,44],
+    [5,7,11,12,14,17,20,16,18,24,19,20,21,22,29,23,24,25,26,34,27,28,29,39,46]
   ];
   function schedule(c, i, code, wi, old) {
     const final = wi === counts[i].length - 1;
@@ -121,7 +135,7 @@
     });
     // After the opening, add a staggered escort behind the vanguard.
     // Limit disruptive casters and long-range artillery to scripted groups.
-    const escorts = ['cone','arcade','parasol','barrel','knight','excavator','troglobite','chickenwrangler','limpet','moonplate'];
+    const escorts = ['cone','arcade','parasol','barrel','knight','excavator','troglobite','chickenwrangler','limpet','moonplate','riveter'];
     if(wi>=6) {
       const count = (i<2 ? Number(big) : Math.min(3,Math.floor(n/8)));
       for(let j=0;j<count;j++) add(escorts[i],lead+1+2*j, duration*(.28+j*.27));

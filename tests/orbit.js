@@ -1,6 +1,6 @@
 // Stage 10: migration, layout, role coverage and mechanic checkpoints.
 const check=(ok,msg)=>{if(!ok)throw new Error(msg)};
-const L=LEVELS[9],deck=PLANT_ORDER.slice(-8),newIds=PLANT_ORDER.filter(id=>PLANTS[id].orbit);
+const L=LEVELS[9],deck=PLANT_ORDER.slice(92,100),newIds=PLANT_ORDER.filter(id=>PLANTS[id].orbit);
 const memory={};
 localStorage.getItem=k=>memory[k]||null;localStorage.setItem=(k,v)=>memory[k]=v;localStorage.removeItem=k=>delete memory[k];
 for(const bucket of ['records','easyRecords','nightmareRecords']){
@@ -13,7 +13,7 @@ for(const bucket of ['records','easyRecords','nightmareRecords']){
   memory[PROGRESS_SAVE_KEY]=JSON.stringify(progress);restoreCampaignProgress();
   check(state.unlockedLevels===10&&recommendedLevel()===9,'restore '+bucket);
 }
-state.screen='levels';render(.03);handleClick(UI.menuLevel10.x+400,UI.menuLevel10.y+40);
+state.screen='levels';render(.03);handleClick(UI.menuLevel10.x+180,UI.menuLevel10.y+40);
 check(state.screen==='select'&&state.levelIndex===9,'tenth card');
 check(L.roster.length===15&&L.roster.every(id=>ZOMBIES[id].orbit&&!LEVELS.slice(0,9).some(l=>l.roster.includes(id))),'exclusive roster');
 check(newIds.length===10&&PLANT_TABS.every(t=>t.filter(id=>newIds.includes(id)).length===2),'two plants per tab');
